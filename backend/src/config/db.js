@@ -1,12 +1,20 @@
-// Owns the future MongoDB connection lifecycle.
+// Manages MongoDB database connection lifecycle.
 import mongoose from 'mongoose';
 import environment from './environment.js';
 
 export const connectDatabase = async () => {
   if (!environment.mongoUri) {
-    console.warn('MongoDB connection skipped: MONGODB_URI is not configured.');
-    return;
+    throw new Error('MONGODB_URI is not configured in .env');
   }
 
-  await mongoose.connect(environment.mongoUri);
+  try {
+    await mongoose.connect(environment.mongoUri);
+
+    console.log('MongoDB Connected Successfully!');
+    console.log(`Database: ${mongoose.connection.name}`);
+
+  } catch (error) {
+    console.error('MongoDB Connection Failed:', error.message);
+    throw error;
+  }
 };
