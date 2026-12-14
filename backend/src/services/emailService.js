@@ -3,7 +3,6 @@ import environment from '../config/environment.js';
 export const sendPasswordResetEmail = async ({ email, token }) => {
   const resetUrl = `${environment.clientUrl}/reset-password?token=${encodeURIComponent(token)}`;
   if (!environment.emailServiceUrl) {
-    if (environment.nodeEnv !== 'production') console.info(`Password reset link for ${email}: ${resetUrl}`);
     return false;
   }
 

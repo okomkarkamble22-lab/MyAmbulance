@@ -6,9 +6,8 @@ const password = body('password').isString().isLength({ min: 8, max: 128 }).with
 export const registerValidator = [
   body('name').trim().isLength({ min: 2, max: 100 }).withMessage('Name must be 2 to 100 characters'),
   email,
-  body('phone').optional({ values: 'falsy' }).trim().isLength({ max: 20 }).withMessage('Phone is too long'),
-  password,
-  body('role').optional().isIn(['PATIENT', 'DRIVER', 'HOSPITAL']).withMessage('Invalid registration role')
+  body('phone').optional({ values: 'falsy' }).isString().trim().matches(/^(?=.*\d)[0-9+ ()-]{7,20}$/).withMessage('Phone must use 7 to 20 characters and contain a digit'),
+  password
 ];
 
 export const loginValidator = [

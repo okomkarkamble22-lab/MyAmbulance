@@ -21,7 +21,8 @@ const setAuthCookie = (response, token) => response.setHeader('Set-Cookie', [
 ].filter(Boolean).join('; '));
 
 export const register = async (request, response) => {
-  const result = await authService.register(request.body);
+  const { name, email, phone, password } = request.body;
+  const result = await authService.register({ name, email, phone, password });
   if (result.token) setAuthCookie(response, result.token);
   return response.status(201).json(new ApiResponse({ user: result.user, pendingApproval: result.pendingApproval }, result.pendingApproval ? 'Registration submitted for approval' : 'Registration successful'));
 };
@@ -40,7 +41,11 @@ export const logout = async (request, response) => {
 export const me = async (request, response) => response.json(new ApiResponse({ user: request.user }));
 
 export const forgotPassword = async (request, response) => {
-  await authService.createPasswordReset(request.body.email);
+  try {
+    await authService.createPasswordReset(request.body.email);
+  } catch (error) {
+    console.error('Password reset request could not be completed', error);
+  }
   return response.json(new ApiResponse(null, 'If an account exists, password reset instructions will be sent'));
 };
 

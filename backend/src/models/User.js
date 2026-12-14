@@ -22,11 +22,14 @@ const userSchema = new mongoose.Schema({
   resetPasswordExpires: { type: Date, select: false }
 }, { timestamps: true });
 
-userSchema.pre('save', async function hashPassword(next) {
-  if (!this.isModified('password')) return next();
+userSchema.pre('save', async function hashPassword() {
+  if (!this.isModified('password')) return;
+
   this.password = await bcrypt.hash(this.password, 12);
-  if (!this.isNew) this.passwordChangedAt = new Date(Date.now() - 1000);
-  return next();
+
+  if (!this.isNew) {
+    this.passwordChangedAt = new Date();
+  }
 });
 
 userSchema.methods.comparePassword = function comparePassword(candidatePassword) {
