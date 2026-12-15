@@ -17,6 +17,8 @@ const userSchema = new mongoose.Schema({
   profileImage: { type: String, trim: true },
   isActive: { type: Boolean, default: true },
   isVerified: { type: Boolean, default: false },
+  emailVerificationToken: { type: String, select: false },
+  emailVerificationExpires: { type: Date, select: false },
   passwordChangedAt: Date,
   resetPasswordToken: { type: String, select: false },
   resetPasswordExpires: { type: Date, select: false }
@@ -41,6 +43,8 @@ userSchema.methods.toSafeObject = function toSafeObject() {
   delete value.password;
   delete value.resetPasswordToken;
   delete value.resetPasswordExpires;
+  delete value.emailVerificationToken;
+  delete value.emailVerificationExpires;
   return value;
 };
 

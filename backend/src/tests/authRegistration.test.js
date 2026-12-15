@@ -7,7 +7,7 @@ jest.unstable_mockModule('../utils/generateToken.js', () => ({
   default: jest.fn(() => 'test-token')
 }));
 jest.unstable_mockModule('../services/emailService.js', () => ({
-  default: { sendPasswordResetEmail: jest.fn() }
+  default: { sendPasswordResetEmail: jest.fn(), sendVerificationEmail: jest.fn() }
 }));
 
 const { default: bcrypt } = await import('bcryptjs');
@@ -36,7 +36,10 @@ const validateRegistration = async (body) => {
 };
 
 describe('public registration security', () => {
-  beforeEach(() => emailService.sendPasswordResetEmail.mockReset().mockResolvedValue(true));
+  beforeEach(() => {
+    emailService.sendPasswordResetEmail.mockReset().mockResolvedValue(true);
+    emailService.sendVerificationEmail.mockReset().mockResolvedValue(true);
+  });
   afterEach(() => jest.restoreAllMocks());
 
   test('normal registration creates an active, unverified PATIENT account', async () => {
@@ -54,7 +57,7 @@ describe('public registration security', () => {
       password: 'Password123!'
     });
 
-    expect(createdUser).toEqual({
+    expect(createdUser).toMatchObject({
       name: 'Test User',
       email: 'test@example.com',
       phone: '9876543210',
@@ -63,10 +66,13 @@ describe('public registration security', () => {
       isActive: true,
       isVerified: false
     });
+    const rawVerificationToken = emailService.sendVerificationEmail.mock.calls[0][0].token;
+    expect(createdUser.emailVerificationToken).toBe(crypto.createHash('sha256').update(rawVerificationToken).digest('hex'));
+    expect(createdUser.emailVerificationExpires).toBeInstanceOf(Date);
     expect(result).toEqual({
       user: { role: USER_ROLES.PATIENT, isActive: true, isVerified: false },
-      token: 'test-token',
-      pendingApproval: false
+      pendingApproval: false,
+      verificationRequired: true
     });
   });
 
@@ -151,7 +157,7 @@ describe('login policy', () => {
 
   test('patient login succeeds with a safe user and token', async () => {
     const user = {
-      role: USER_ROLES.PATIENT, isActive: true,
+      role: USER_ROLES.PATIENT, isActive: true, isVerified: true,
       comparePassword: jest.fn().mockResolvedValue(true),
       toSafeObject: () => ({ role: USER_ROLES.PATIENT })
     };
@@ -178,7 +184,7 @@ describe('login policy', () => {
 
     jest.restoreAllMocks();
     const patient = {
-      role: USER_ROLES.PATIENT, isActive: true,
+      role: USER_ROLES.PATIENT, isActive: true, isVerified: true,
       comparePassword: jest.fn().mockResolvedValue(true), toSafeObject: () => ({})
     };
     mockLoginUser(patient);
@@ -197,7 +203,7 @@ describe('login policy', () => {
 
     jest.restoreAllMocks();
     mockLoginUser({
-      role: USER_ROLES.PATIENT, isActive: false,
+      role: USER_ROLES.PATIENT, isActive: false, isVerified: true,
       comparePassword: jest.fn().mockResolvedValue(true)
     });
     await expect(authService.login({ email: 'inactive@example.com', password: 'Password123!' }))
@@ -212,7 +218,10 @@ describe('login policy', () => {
 });
 
 describe('password reset security', () => {
-  beforeEach(() => emailService.sendPasswordResetEmail.mockReset().mockResolvedValue(true));
+  beforeEach(() => {
+    emailService.sendPasswordResetEmail.mockReset().mockResolvedValue(true);
+    emailService.sendVerificationEmail.mockReset().mockResolvedValue(true);
+  });
   afterEach(() => jest.restoreAllMocks());
 
   test('stores only a SHA-256 reset token, emails the raw token and returns no token', async () => {
@@ -279,6 +288,7 @@ describe('password reset security', () => {
     expect(findOneAndUpdate.mock.calls[0][1]).toEqual({
       $unset: { resetPasswordToken: 1, resetPasswordExpires: 1 }
     });
+    expect(findOneAndUpdate.mock.calls[0][2]).toMatchObject({ returnDocument: 'before' });
 
     jest.restoreAllMocks();
     let available = true;

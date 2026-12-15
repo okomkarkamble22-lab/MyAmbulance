@@ -17,5 +17,7 @@ export const loginValidator = [
 ];
 export const forgotPasswordValidator = [email];
 export const resetPasswordValidator = [body('token').trim().notEmpty().withMessage('Reset token is required'), password];
+export const verifyEmailValidator = [body('token').isString().trim().matches(/^[a-f0-9]{64}$/i).withMessage('A valid verification token is required')];
+export const resendVerificationValidator = [email];
 
-export default { registerValidator, loginValidator, forgotPasswordValidator, resetPasswordValidator };
+export default { registerValidator, loginValidator, forgotPasswordValidator, resetPasswordValidator, verifyEmailValidator, resendVerificationValidator };

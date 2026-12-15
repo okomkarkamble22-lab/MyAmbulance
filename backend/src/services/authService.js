@@ -11,6 +11,8 @@ export const register = async ({ name, email, phone, password }) => {
   const normalizedEmail = email.trim().toLowerCase();
   if (await User.exists({ email: normalizedEmail })) throw new ApiError(409, 'An account with this email already exists');
 
+  const rawToken = crypto.randomBytes(32).toString('hex');
+
   const user = await User.create({
     name,
     email: normalizedEmail,
@@ -18,10 +20,22 @@ export const register = async ({ name, email, phone, password }) => {
     password,
     role: USER_ROLES.PATIENT,
     isActive: true,
-    isVerified: false
+    isVerified: false,
+    emailVerificationToken: crypto.createHash('sha256').update(rawToken).digest('hex'),
+    emailVerificationExpires: new Date(Date.now() + environment.emailVerificationExpiresMs)
   });
 
-  return { user: safeUser(user), token: generateToken(user), pendingApproval: false };
+  try {
+    const delivered = await emailService.sendVerificationEmail({ email: user.email, token: rawToken });
+    if (delivered === false) throw new Error('Verification email delivery is unavailable');
+  } catch (error) {
+    user.emailVerificationToken = undefined;
+    user.emailVerificationExpires = undefined;
+    await user.save({ validateBeforeSave: false });
+    console.error('Verification email delivery failed');
+  }
+
+  return { user: safeUser(user), pendingApproval: false, verificationRequired: true };
 };
 
 export const login = async ({ email, password, accountType = 'USER' }) => {
@@ -30,7 +44,41 @@ export const login = async ({ email, password, accountType = 'USER' }) => {
   if (accountType === 'DRIVER' && user.role !== USER_ROLES.DRIVER) throw new ApiError(401, 'This account is not registered as an ambulance driver');
   if (accountType === 'USER' && user.role === USER_ROLES.DRIVER) throw new ApiError(401, 'Use the ambulance driver login');
   if (!user.isActive) throw new ApiError(403, 'This account is pending approval or inactive');
+  if (user.role === USER_ROLES.PATIENT && !user.isVerified) throw new ApiError(403, 'Please verify your email before signing in');
   return { user: safeUser(user), token: generateToken(user) };
+};
+
+export const verifyEmail = async (rawToken) => {
+  const hashedToken = crypto.createHash('sha256').update(rawToken).digest('hex');
+  const user = await User.findOneAndUpdate(
+    { emailVerificationToken: hashedToken, emailVerificationExpires: { $gt: new Date() }, isVerified: false },
+    { $set: { isVerified: true }, $unset: { emailVerificationToken: 1, emailVerificationExpires: 1 } },
+    { returnDocument: 'after' }
+  );
+  if (!user) throw new ApiError(400, 'Verification token is invalid, expired, or already used');
+  return safeUser(user);
+};
+
+export const resendVerification = async (email) => {
+  const user = await User.findOne({ email: email.trim().toLowerCase() })
+    .select('+emailVerificationToken +emailVerificationExpires');
+  if (!user || user.role !== USER_ROLES.PATIENT || user.isVerified) return;
+
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const hashedToken = crypto.createHash('sha256').update(rawToken).digest('hex');
+  user.emailVerificationToken = hashedToken;
+  user.emailVerificationExpires = new Date(Date.now() + environment.emailVerificationExpiresMs);
+  await user.save({ validateBeforeSave: false });
+  try {
+    const delivered = await emailService.sendVerificationEmail({ email: user.email, token: rawToken });
+    if (delivered === false) throw new Error('Verification email delivery is unavailable');
+  } catch {
+    await User.updateOne(
+      { _id: user._id, emailVerificationToken: hashedToken },
+      { $unset: { emailVerificationToken: 1, emailVerificationExpires: 1 } }
+    );
+    console.error('Verification email delivery failed');
+  }
 };
 
 export const createPasswordReset = async (email) => {
@@ -55,7 +103,7 @@ export const resetPassword = async (rawToken, password) => {
   const user = await User.findOneAndUpdate(
     { resetPasswordToken: hashedToken, resetPasswordExpires: { $gt: new Date() } },
     { $unset: { resetPasswordToken: 1, resetPasswordExpires: 1 } },
-    { new: false }
+    { returnDocument: 'before' }
   );
   if (!user) throw new ApiError(400, 'Reset token is invalid or expired');
   user.password = password;
@@ -65,4 +113,4 @@ export const resetPassword = async (rawToken, password) => {
   return safeUser(user);
 };
 
-export default { register, login, createPasswordReset, resetPassword };
+export default { register, login, verifyEmail, resendVerification, createPasswordReset, resetPassword };

@@ -24,7 +24,7 @@ export const register = async (request, response) => {
   const { name, email, phone, password } = request.body;
   const result = await authService.register({ name, email, phone, password });
   if (result.token) setAuthCookie(response, result.token);
-  return response.status(201).json(new ApiResponse({ user: result.user, pendingApproval: result.pendingApproval }, result.pendingApproval ? 'Registration submitted for approval' : 'Registration successful'));
+  return response.status(201).json(new ApiResponse({ user: result.user, pendingApproval: result.pendingApproval, verificationRequired: result.verificationRequired }, 'Registration successful. Verify your email before signing in.'));
 };
 
 export const login = async (request, response) => {
@@ -54,4 +54,18 @@ export const resetPassword = async (request, response) => {
   return response.json(new ApiResponse({ user }, 'Password reset successful'));
 };
 
-export default { register, login, logout, me, forgotPassword, resetPassword };
+export const verifyEmail = async (request, response) => {
+  const user = await authService.verifyEmail(request.body.token);
+  return response.json(new ApiResponse({ user }, 'Email verified successfully'));
+};
+
+export const resendVerification = async (request, response) => {
+  try {
+    await authService.resendVerification(request.body.email);
+  } catch (error) {
+    console.error('Verification email request could not be completed');
+  }
+  return response.json(new ApiResponse(null, 'If an unverified account exists, verification instructions will be sent'));
+};
+
+export default { register, login, logout, me, forgotPassword, resetPassword, verifyEmail, resendVerification };
