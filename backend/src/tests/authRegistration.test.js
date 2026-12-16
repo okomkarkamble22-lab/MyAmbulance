@@ -17,7 +17,7 @@ const emailService = (await import('../services/emailService.js')).default;
 const { register: registerController, forgotPassword: forgotPasswordController } = await import('../controllers/authController.js');
 const authMiddleware = (await import('../middleware/authMiddleware.js')).default;
 const environment = (await import('../config/environment.js')).default;
-const { registerValidator } = await import('../validators/authValidator.js');
+const { registerValidator, loginValidator } = await import('../validators/authValidator.js');
 
 const passwordHashHook = User.schema.s.hooks._pres
   .get('save')
@@ -32,6 +32,11 @@ const mockLoginUser = (user) => {
 const validateRegistration = async (body) => {
   const request = { body };
   await Promise.all(registerValidator.map((validator) => validator.run(request)));
+  return validationResult(request).array();
+};
+const validateLogin = async (body) => {
+  const request = { body };
+  await Promise.all(loginValidator.map((validator) => validator.run(request)));
   return validationResult(request).array();
 };
 
@@ -214,6 +219,38 @@ describe('login policy', () => {
     mockLoginUser(null);
     await expect(authService.login({ email: 'missing@example.com', password: 'bad' }))
       .rejects.toMatchObject({ statusCode: 401, message: 'Invalid email or password' });
+  });
+
+  test('phone login accepts one exact phone match and rejects ambiguous matches', async () => {
+    const driver = {
+      role: USER_ROLES.DRIVER, isActive: true,
+      comparePassword: jest.fn().mockResolvedValue(true),
+      toSafeObject: () => ({ role: USER_ROLES.DRIVER })
+    };
+    const limit = jest.fn().mockResolvedValue([driver]);
+    const select = jest.fn().mockReturnValue({ limit });
+    jest.spyOn(User, 'find').mockReturnValue({ select });
+
+    await expect(authService.login({
+      email: '+1 (555) 123-4567', password: 'Password123!', accountType: 'DRIVER'
+    })).resolves.toMatchObject({ user: { role: USER_ROLES.DRIVER }, token: 'test-token' });
+    expect(User.find).toHaveBeenCalledWith({ phone: '+1 (555) 123-4567' });
+    expect(limit).toHaveBeenCalledWith(2);
+
+    jest.restoreAllMocks();
+    const anotherUser = { ...driver };
+    jest.spyOn(User, 'find').mockReturnValue({
+      select: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([driver, anotherUser]) })
+    });
+    await expect(authService.login({ email: '+1 (555) 123-4567', password: 'Password123!' }))
+      .rejects.toMatchObject({ statusCode: 401, message: 'Invalid email or password' });
+  });
+
+  test('login validation accepts email and mobile identifiers but rejects malformed input', async () => {
+    await expect(validateLogin({ email: 'User@Example.com', password: 'Password123!' })).resolves.toHaveLength(0);
+    await expect(validateLogin({ email: '+1 (555) 123-4567', password: 'Password123!' })).resolves.toHaveLength(0);
+    await expect(validateLogin({ email: 'not-an-identifier', password: 'Password123!' }))
+      .resolves.toEqual(expect.arrayContaining([expect.objectContaining({ path: 'email' })]));
   });
 });
 

@@ -39,7 +39,16 @@ export const register = async ({ name, email, phone, password }) => {
 };
 
 export const login = async ({ email, password, accountType = 'USER' }) => {
-  const user = await User.findOne({ email: email.trim().toLowerCase() }).select('+password');
+  const identifier = email.trim();
+  const isEmail = identifier.includes('@');
+  let user;
+  if (isEmail) {
+    user = await User.findOne({ email: identifier.toLowerCase() }).select('+password');
+  } else {
+    const matches = await User.find({ phone: identifier }).select('+password').limit(2);
+    // Phone numbers are not unique in the current schema; reject ambiguous matches.
+    user = matches.length === 1 ? matches[0] : null;
+  }
   if (!user || !(await user.comparePassword(password))) throw new ApiError(401, 'Invalid email or password');
   if (accountType === 'DRIVER' && user.role !== USER_ROLES.DRIVER) throw new ApiError(401, 'This account is not registered as an ambulance driver');
   if (accountType === 'USER' && user.role === USER_ROLES.DRIVER) throw new ApiError(401, 'Use the ambulance driver login');

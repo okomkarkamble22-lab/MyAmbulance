@@ -1,6 +1,13 @@
 import { body } from 'express-validator';
 
 const email = body('email').trim().isEmail().withMessage('A valid email is required').normalizeEmail();
+const loginIdentifier = body('email').trim().custom((value) => {
+  const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+  const isPhone = /^(?=.*\d)[0-9+ ()-]{7,20}$/.test(value);
+  return isEmail || isPhone;
+}).withMessage('Enter a valid email address or mobile number').customSanitizer((value) =>
+  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) ? value.toLowerCase() : value.trim()
+);
 const password = body('password').isString().isLength({ min: 8, max: 128 }).withMessage('Password must be 8 to 128 characters');
 
 export const registerValidator = [
@@ -11,7 +18,7 @@ export const registerValidator = [
 ];
 
 export const loginValidator = [
-  email,
+  loginIdentifier,
   body('password').isString().notEmpty().withMessage('Password is required'),
   body('accountType').optional().isIn(['USER', 'DRIVER']).withMessage('Invalid account type')
 ];

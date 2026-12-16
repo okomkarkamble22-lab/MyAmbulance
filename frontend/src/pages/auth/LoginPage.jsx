@@ -1,37 +1,104 @@
 import { useState } from 'react';
-import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff } from 'lucide-react';
-import { HeartPulse } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Check, Eye, EyeOff, HeartPulse, ShieldCheck, Siren, UserRound, Truck } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
+import authApi from '../../services/auth.js';
+// Unsplash photo by Walter Dziemianczyk, used under the Unsplash License.
+import ambulancePhoto from '../../assets/ambulance-login.webp';
 
 const LoginPage = ({ expectedRole = 'USER' }) => {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [form, setForm] = useState({ email: '', password: '' });
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(() => window.localStorage.getItem('myambulance_remember') === 'true');
   const [error, setError] = useState('');
+  const [verificationAvailable, setVerificationAvailable] = useState(false);
+  const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
-  const submit = async (event) => {
-    event.preventDefault(); setBusy(true); setError('');
-      try { const user = await login({ ...form, accountType: expectedRole }); navigate(location.state?.from || `/${user.role.toLowerCase()}`, { replace: true }); }
-    catch (requestError) { setError(requestError.response?.data?.message || 'Unable to sign in'); }
-    finally { setBusy(false); }
-  };
   const isDriver = expectedRole === 'DRIVER';
-  return <AuthShell title={isDriver ? 'Driver sign in' : 'User sign in'} subtitle={isDriver ? 'Access your ambulance driver workspace.' : 'Sign in to continue with MyAmbulance.'}>
-    <div className="mb-6 grid grid-cols-2 rounded-xl bg-slate-100 p-1" role="tablist" aria-label="Login type"><NavLink to="/login/user" className={({ isActive }) => `rounded-lg px-3 py-2 text-center text-sm font-semibold transition ${isActive ? 'bg-white text-teal-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>User</NavLink><NavLink to="/login/driver" className={({ isActive }) => `rounded-lg px-3 py-2 text-center text-sm font-semibold transition ${isActive ? 'bg-white text-teal-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>Ambulance driver</NavLink></div>
-    <form onSubmit={submit} className="space-y-4">
-      <Field label="Email" type="email" value={form.email} onChange={(value) => setForm({ ...form, email: value })} />
-      <label className="block text-sm font-medium text-slate-700">Password<div className="relative mt-1"><input required type={showPassword ? 'text' : 'password'} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} className="w-full rounded-lg border border-slate-300 px-3 py-3 pr-11 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100" /><button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-3 text-slate-500" aria-label={showPassword ? 'Hide password' : 'Show password'}>{showPassword ? <EyeOff size={19} /> : <Eye size={19} />}</button></div></label>
-      {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-      <button disabled={busy} className="w-full rounded-lg bg-teal-700 px-4 py-3 font-semibold text-white hover:bg-teal-800 disabled:opacity-60">{busy ? 'Signing in…' : 'Sign in'}</button>
-      <div className="flex justify-between text-sm"><Link className="text-teal-700 hover:underline" to="/forgot-password">Forgot password?</Link><Link className="text-teal-700 hover:underline" to={isDriver ? '/register?role=DRIVER' : '/register'}>Create an account</Link></div>
-    </form>
-  </AuthShell>;
-};
 
-const AuthShell = ({ title, subtitle, children }) => <main className="flex min-h-screen items-center justify-center bg-slate-50 p-6"><section className="grid w-full max-w-5xl overflow-hidden rounded-3xl bg-white shadow-xl ring-1 ring-slate-200 md:grid-cols-2"><div className="hidden bg-gradient-to-br from-blue-800 to-teal-700 p-10 text-white md:block"><HeartPulse size={34} /><p className="mt-8 text-sm font-semibold uppercase tracking-widest text-blue-100">MyAmbulance</p><h2 className="mt-4 text-4xl font-bold leading-tight">Care coordination when every minute matters.</h2><p className="mt-5 leading-7 text-blue-50">A secure healthcare platform connecting patients, ambulance teams, hospitals, and administrators.</p></div><div className="p-8 sm:p-10"><div className="mb-8"><p className="font-semibold text-teal-700 md:hidden">MyAmbulance</p><h1 className="mt-4 text-3xl font-bold text-slate-900">{title}</h1><p className="mt-2 text-slate-600">{subtitle}</p></div>{children}</div></section></main>;
-const Field = ({ label, type, value, onChange }) => <label className="block text-sm font-medium text-slate-700">{label}<input required type={type} value={value} onChange={(event) => onChange(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-3 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100" /></label>;
+  const submit = async (event) => {
+    event.preventDefault();
+    if (busy) return;
+    const value = identifier.trim();
+    const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+    const isPhone = /^(?=.*\d)[0-9+ ()-]{7,20}$/.test(value);
+    if (!value) { setError('Enter your email or mobile number.'); return; }
+    if (!isEmail && !isPhone) { setError('Enter a valid email address or mobile number.'); return; }
+    if (!password) { setError('Enter your password.'); return; }
+    setBusy(true); setError(''); setNotice(''); setVerificationAvailable(false);
+    try {
+      window.localStorage.setItem('myambulance_remember', String(rememberMe));
+      const user = await login({ email: value, password, accountType: expectedRole });
+      navigate(location.state?.from || `/${user.role.toLowerCase()}`, { replace: true });
+    } catch (requestError) {
+      const message = requestError.response?.data?.message || '';
+      setError(message || (requestError.request ? 'Could not reach MyAmbulance. Check your connection and try again.' : 'Sign in failed. Please try again.'));
+      setVerificationAvailable(message.toLowerCase().includes('verify your email') && isEmail);
+    } finally { setBusy(false); }
+  };
+
+  const resendVerification = async () => {
+    setBusy(true); setNotice('');
+    try {
+      const response = await authApi.resendVerification({ email: identifier.trim() });
+      setNotice(response.data?.message || 'If an unverified account exists, verification instructions will be sent.');
+      setVerificationAvailable(false);
+    } catch (requestError) {
+      setNotice(requestError.response?.data?.message || 'We could not send verification instructions. Try again shortly.');
+    } finally { setBusy(false); }
+  };
+
+  return <main className="auth-page">
+    <header className="auth-topbar">
+      <Link className="brand" to="/login/user" aria-label="MyAmbulance home"><span className="brand-mark"><HeartPulse size={24} strokeWidth={2.3} /></span><span className="brand-copy"><strong>My<span>Ambulance</span></strong><small>Swift Care. Safer Tomorrow.</small></span></Link>
+      <Link className="admin-login" to="/login/user"><ShieldCheck size={17} /> Admin Login</Link>
+    </header>
+    <div className="auth-layout">
+      <section className="auth-hero" aria-labelledby="hero-heading">
+        <div className="hero-copy">
+          <p className="hero-tagline"><span className="tagline-dot" /> Swift Care. Safer Tomorrow.</p>
+          <h1 id="hero-heading">Emergency Help,<br /><span>Just a Click Away</span></h1>
+          <p className="hero-description">Book an ambulance, get quick assistance and save lives.</p>
+          <div className="service-highlights">
+            <div><span><Siren size={19} /></span><b>Fast Response</b></div>
+            <div><span><ShieldCheck size={19} /></span><b>Trusted Service</b></div>
+            <div><span><HeartPulse size={19} /></span><b>Better Care</b></div>
+          </div>
+        </div>
+        <div className="hero-illustration" aria-hidden="true">
+          <svg className="heartbeat-line" viewBox="0 0 560 92" fill="none"><path d="M0 49h112l24-1 18-23 19 48 22-60 24 37h42l20-1 16-16 18 29 19-36 19 23h207" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/><path d="M282 20c-8-12-29-10-30 7-1 13 21 27 30 33 9-6 31-20 30-33-1-17-22-19-30-7Z" fill="#DC2626" stroke="#DC2626" strokeWidth="2"/></svg>
+          <img className="ambulance-photo" src={ambulancePhoto} alt="White ambulance with red emergency markings" />
+        </div>
+        <div className="hero-bottom-shape" />
+      </section>
+
+      <section className="login-panel" aria-labelledby="login-heading">
+        <div className="login-card">
+          <div className="card-heading"><div className="mobile-brand-mark"><HeartPulse size={21}/></div><h2 id="login-heading">Welcome Back!</h2><p>Login to access your account</p></div>
+          <div className="account-tabs" role="tablist" aria-label="Choose account type">
+            <Link role="tab" aria-selected={!isDriver} to="/login/user" className={`account-tab ${!isDriver ? 'active' : ''}`}><UserRound size={18} /> User</Link>
+            <Link role="tab" aria-selected={isDriver} to="/login/driver" className={`account-tab ${isDriver ? 'active' : ''}`}><Truck size={18} /> Driver</Link>
+          </div>
+          <form className="login-form" onSubmit={submit} noValidate>
+            <label className="form-field"><span>Email or Mobile Number</span><input autoComplete="username" inputMode="email" type="text" value={identifier} onChange={(event) => {setIdentifier(event.target.value); setError(''); setVerificationAvailable(false);}} placeholder="Enter email or mobile number" aria-invalid={Boolean(error)} /></label>
+            <label className="form-field"><span>Password</span><span className="password-wrap"><input autoComplete="current-password" type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => {setPassword(event.target.value); setError('');}} placeholder="Enter your password" aria-invalid={Boolean(error && !password)} /><button type="button" className="password-toggle" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword}>{showPassword ? <EyeOff size={19}/> : <Eye size={19}/>}</button></span></label>
+            <div className="login-options"><label className="remember-option"><input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} /><span className="custom-check"><Check size={13}/></span>Remember Me</label><Link to="/forgot-password">Forgot Password?</Link></div>
+            {error && <div className="login-alert" role="alert">{error}{verificationAvailable && <button type="button" className="resend-link" disabled={busy} onClick={resendVerification}>Resend Verification Email</button>}</div>}
+            {notice && <div className="login-notice" role="status">{notice}</div>}
+            <button className="login-submit" type="submit" disabled={busy}>{busy ? <><span className="button-spinner"/> Logging in...</> : 'Login'}</button>
+          </form>
+          <div className="register-separator"><span>Don't have an account?</span></div>
+          <Link className="register-button" to="/register">Register Now</Link>
+        </div>
+        <p className="login-secure-note"><ShieldCheck size={15}/> Your information is protected and secure</p>
+      </section>
+    </div>
+    <footer className="auth-footer">Copyright {new Date().getFullYear()} MyAmbulance <span>|</span> Here when every second matters.</footer>
+  </main>;
+};
 
 export default LoginPage;
