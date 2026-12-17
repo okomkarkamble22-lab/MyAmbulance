@@ -6,6 +6,7 @@ import apiRateLimiter from './middleware/rateLimitMiddleware.js';
 import { errorHandler, notFoundHandler } from './middleware/errorMiddleware.js';
 import authRoutes from './routes/authRoutes.js';
 import userRoutes from './routes/userRoutes.js';
+import ambulanceRoutes from './routes/ambulanceRoutes.js';
 
 const app = express();
 
@@ -19,6 +20,7 @@ app.get('/health', (request, response) => {
 });
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
+app.use('/api/ambulances', ambulanceRoutes);
 app.use(notFoundHandler);
 app.use(errorHandler);
 
