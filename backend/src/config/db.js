@@ -14,7 +14,7 @@ export const connectDatabase = async () => {
     console.log(`Database: ${mongoose.connection.name}`);
 
   } catch (error) {
-    console.error('MongoDB Connection Failed:', error.message);
-    throw error;
+    console.error('MongoDB connection failed');
+    throw new Error('MongoDB connection failed');
   }
 };

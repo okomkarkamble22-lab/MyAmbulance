@@ -20,10 +20,10 @@ export const registerValidator = [
 export const loginValidator = [
   loginIdentifier,
   body('password').isString().notEmpty().withMessage('Password is required'),
-  body('accountType').optional().isIn(['USER', 'DRIVER']).withMessage('Invalid account type')
+  body('accountType').optional().isIn(['USER', 'DRIVER', 'ADMIN']).withMessage('Invalid account type')
 ];
 export const forgotPasswordValidator = [email];
-export const resetPasswordValidator = [body('token').trim().notEmpty().withMessage('Reset token is required'), password];
+export const resetPasswordValidator = [body('token').isString().trim().matches(/^[a-f0-9]{64}$/i).withMessage('A valid reset token is required'), password];
 export const verifyEmailValidator = [body('token').isString().trim().matches(/^[a-f0-9]{64}$/i).withMessage('A valid verification token is required')];
 export const resendVerificationValidator = [email];
 

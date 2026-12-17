@@ -4,16 +4,16 @@ import { forgotPasswordValidator, loginValidator, registerValidator, resetPasswo
 import validateMiddleware from '../middleware/validateMiddleware.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import authMiddleware from '../middleware/authMiddleware.js';
-import { verificationRateLimiter } from '../middleware/rateLimitMiddleware.js';
+import { forgotPasswordRateLimiter, loginRateLimiter, registrationRateLimiter, resetPasswordRateLimiter, verificationRateLimiter, verifyEmailRateLimiter } from '../middleware/rateLimitMiddleware.js';
 
 const router = Router();
-router.post('/register', registerValidator, validateMiddleware, asyncHandler(authController.register));
-router.post('/login', loginValidator, validateMiddleware, asyncHandler(authController.login));
+router.post('/register', registrationRateLimiter, registerValidator, validateMiddleware, asyncHandler(authController.register));
+router.post('/login', loginRateLimiter, loginValidator, validateMiddleware, asyncHandler(authController.login));
 router.post('/logout', asyncHandler(authController.logout));
 router.get('/me', authMiddleware, asyncHandler(authController.me));
-router.post('/forgot-password', forgotPasswordValidator, validateMiddleware, asyncHandler(authController.forgotPassword));
-router.post('/reset-password', resetPasswordValidator, validateMiddleware, asyncHandler(authController.resetPassword));
-router.post('/verify-email', verificationRateLimiter, verifyEmailValidator, validateMiddleware, asyncHandler(authController.verifyEmail));
+router.post('/forgot-password', forgotPasswordRateLimiter, forgotPasswordValidator, validateMiddleware, asyncHandler(authController.forgotPassword));
+router.post('/reset-password', resetPasswordRateLimiter, resetPasswordValidator, validateMiddleware, asyncHandler(authController.resetPassword));
+router.post('/verify-email', verifyEmailRateLimiter, verifyEmailValidator, validateMiddleware, asyncHandler(authController.verifyEmail));
 router.post('/resend-verification', verificationRateLimiter, resendVerificationValidator, validateMiddleware, asyncHandler(authController.resendVerification));
 
 export default router;

@@ -1,0 +1,14 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="1440" height="810.431" viewBox="0 0 1440 810.431" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Heartbeat connector">
+<path id="Vector" d="M468.517 546.029H577.034L583.062 540L589.952 550.335L600.287 515.024L606.316 571.866L612.345 546.029H618.373L622.679 538.278L628.708 546.029H667.464M707.081 546.029H741.531L746.699 540L753.589 550.335L763.923 515.024L769.952 571.866L775.981 546.029H782.01L786.316 538.278L792.345 546.029H885.359" stroke-width="2.66986" stroke-linecap="round" stroke-linejoin="round" stroke="url(#paint0_linear_0_4)"/>
+<path id="Vector_2" d="M686.411 560.67C676.938 552.919 651.1 534.833 651.1 518.469C651.1 498.66 676.077 492.632 686.411 512.44C695.885 492.632 721.722 498.66 721.722 518.469C721.722 534.833 695.885 552.919 686.411 560.67Z" stroke-width="3.01435" stroke-linejoin="round" stroke="#D8261C"/>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_4" x1="468.517" y1="515.024" x2="885.359" y2="515.024" gradientUnits="userSpaceOnUse">
+<stop stop-color="#D8261C" stop-opacity="0"/>
+<stop offset="0.2" stop-color="#EF5149"/>
+<stop offset="0.52" stop-color="#D8261C"/>
+<stop offset="1" stop-color="#D8261C"/>
+</linearGradient>
+</defs>
+</svg>

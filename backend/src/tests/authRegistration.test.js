@@ -198,6 +198,22 @@ describe('login policy', () => {
     })).rejects.toMatchObject({ statusCode: 401 });
   });
 
+  test('admin login is restricted to ADMIN accounts and cannot use USER login', async () => {
+    const admin = {
+      role: USER_ROLES.ADMIN, isActive: true,
+      comparePassword: jest.fn().mockResolvedValue(true),
+      toSafeObject: () => ({ role: USER_ROLES.ADMIN })
+    };
+    mockLoginUser(admin);
+    await expect(authService.login({ email: 'admin@example.com', password: 'Password123!', accountType: 'ADMIN' }))
+      .resolves.toEqual({ user: { role: USER_ROLES.ADMIN }, token: 'test-token' });
+
+    jest.restoreAllMocks();
+    mockLoginUser(admin);
+    await expect(authService.login({ email: 'admin@example.com', password: 'Password123!' }))
+      .rejects.toMatchObject({ statusCode: 401, message: 'Use the administrator login' });
+  });
+
   test('driver account cannot use USER login and inactive accounts are rejected', async () => {
     mockLoginUser({
       role: USER_ROLES.DRIVER, isActive: true,

@@ -34,13 +34,12 @@ export const AuthProvider = ({ children }) => {
     },
     register: async (payload) => {
       const response = await authApi.register(payload);
-      const nextUser = response.data.data.user;
-      if (nextUser) setUser(nextUser);
+      // Registration does not issue an auth cookie until the address is verified.
+      setUser(null);
       return response.data.data;
     },
     logout: async () => {
-      await authApi.logout();
-      setUser(null);
+      try { await authApi.logout(); } finally { setUser(null); }
     },
     refreshUser,
     updateProfile: async (payload) => {

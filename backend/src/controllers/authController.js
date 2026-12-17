@@ -43,8 +43,9 @@ export const me = async (request, response) => response.json(new ApiResponse({ u
 export const forgotPassword = async (request, response) => {
   try {
     await authService.createPasswordReset(request.body.email);
-  } catch (error) {
-    console.error('Password reset request could not be completed', error);
+  } catch {
+    // Keep account-existence responses indistinguishable and avoid logging submitted data.
+    console.error('Password reset request could not be completed');
   }
   return response.json(new ApiResponse(null, 'If an account exists, password reset instructions will be sent'));
 };
@@ -62,7 +63,7 @@ export const verifyEmail = async (request, response) => {
 export const resendVerification = async (request, response) => {
   try {
     await authService.resendVerification(request.body.email);
-  } catch (error) {
+  } catch {
     console.error('Verification email request could not be completed');
   }
   return response.json(new ApiResponse(null, 'If an unverified account exists, verification instructions will be sent'));

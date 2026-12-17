@@ -10,7 +10,7 @@ import userRoutes from './routes/userRoutes.js';
 const app = express();
 
 app.use(cors(corsOptions));
-app.use(express.json());
+app.use(express.json({ limit: '32kb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use('/api', apiRateLimiter);
 app.get('/health', (request, response) => {

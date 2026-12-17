@@ -1,10 +1,36 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Check, Eye, EyeOff, HeartPulse, ShieldCheck, Siren, UserRound, Truck } from 'lucide-react';
+import { Check, Eye } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import authApi from '../../services/auth.js';
-// Unsplash photo by Walter Dziemianczyk, used under the Unsplash License.
-import ambulancePhoto from '../../assets/ambulance-login.webp';
+import pageAmbulance from '../../assets/login/page-ambulance.png';
+import softArcsAndCross from '../../assets/login/soft-arcs-cross.svg';
+import citySkyline from '../../assets/login/city-skyline.svg';
+import foregroundWaves from '../../assets/login/foreground-waves.svg';
+import heartbeatConnector from '../../assets/login/heartbeat-connector.svg';
+import brandEmblem from '../../assets/login/brand-emblem.png';
+import adminShield from '../../assets/login/admin-shield.svg';
+import fastResponseIcon from '../../assets/login/fast-response.svg';
+import trustedServiceIcon from '../../assets/login/trusted-service.svg';
+import betterCareIcon from '../../assets/login/better-care.svg';
+import userIcon from '../../assets/login/user.svg';
+import driverIcon from '../../assets/login/driver.svg';
+import emailMobileIcon from '../../assets/login/email-mobile.svg';
+import passwordIcon from '../../assets/login/password.svg';
+import showPasswordIcon from '../../assets/login/show-password.svg';
+import continueArrowIcon from '../../assets/login/continue-arrow.svg';
+import addAccountIcon from '../../assets/login/add-account.svg';
+
+const benefits = [
+  { label: 'Fast Response', icon: fastResponseIcon },
+  { label: 'Trusted Service', icon: trustedServiceIcon },
+  { label: 'Better Care', icon: betterCareIcon },
+];
+
+const getCanvasScale = () => {
+  if (typeof window === 'undefined' || window.innerWidth <= 1100) return 1;
+  return Math.min(1, window.innerWidth / 1440, window.innerHeight / 810);
+};
 
 const LoginPage = ({ expectedRole = 'USER' }) => {
   const { login } = useAuth();
@@ -18,7 +44,16 @@ const LoginPage = ({ expectedRole = 'USER' }) => {
   const [verificationAvailable, setVerificationAvailable] = useState(false);
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [canvasScale, setCanvasScale] = useState(getCanvasScale);
   const isDriver = expectedRole === 'DRIVER';
+  const isAdmin = expectedRole === 'ADMIN';
+  const hasFeedback = Boolean(error || notice);
+
+  useEffect(() => {
+    const updateCanvasScale = () => setCanvasScale(getCanvasScale());
+    window.addEventListener('resize', updateCanvasScale);
+    return () => window.removeEventListener('resize', updateCanvasScale);
+  }, []);
 
   const submit = async (event) => {
     event.preventDefault();
@@ -53,51 +88,91 @@ const LoginPage = ({ expectedRole = 'USER' }) => {
   };
 
   return <main className="auth-page">
-    <header className="auth-topbar">
-      <Link className="brand" to="/login/user" aria-label="MyAmbulance home"><span className="brand-mark"><HeartPulse size={24} strokeWidth={2.3} /></span><span className="brand-copy"><strong>My<span>Ambulance</span></strong><small>Swift Care. Safer Tomorrow.</small></span></Link>
-      <Link className="admin-login" to="/login/user"><ShieldCheck size={17} /> Admin Login</Link>
-    </header>
-    <div className="auth-layout">
+    <div className="auth-canvas" style={{
+      '--canvas-scale': canvasScale,
+      '--canvas-width': `${1440 * canvasScale}px`,
+      '--canvas-height': `${810 * canvasScale}px`,
+    }}>
+      <div className="auth-design">
+      <div className="login-artwork" aria-hidden="true">
+        <img className="artwork-full artwork-arcs" src={softArcsAndCross} alt="" />
+        <div className="artwork-city"><img src={citySkyline} alt="" /></div>
+        <img className="artwork-ambulance" src={pageAmbulance} alt="" />
+        <img className="artwork-full artwork-heartbeat" src={heartbeatConnector} alt="" />
+        <img className="artwork-full artwork-waves" src={foregroundWaves} alt="" />
+      </div>
+
+      <header className="auth-topbar">
+        <Link className="brand" to="/login/user" aria-label="MyAmbulance home">
+          <span className="brand-emblem"><img src={brandEmblem} alt="" /></span>
+          <span className="brand-copy"><strong>My<span>Ambulance</span></strong><small>Swift Care. Safer Tomorrow.</small></span>
+        </Link>
+        <Link className="admin-login" to="/login/admin"><img src={adminShield} alt="" /><span>Admin Login</span></Link>
+      </header>
+
       <section className="auth-hero" aria-labelledby="hero-heading">
-        <div className="hero-copy">
-          <p className="hero-tagline"><span className="tagline-dot" /> Swift Care. Safer Tomorrow.</p>
-          <h1 id="hero-heading">Emergency Help,<br /><span>Just a Click Away</span></h1>
-          <p className="hero-description">Book an ambulance, get quick assistance and save lives.</p>
-          <div className="service-highlights">
-            <div><span><Siren size={19} /></span><b>Fast Response</b></div>
-            <div><span><ShieldCheck size={19} /></span><b>Trusted Service</b></div>
-            <div><span><HeartPulse size={19} /></span><b>Better Care</b></div>
-          </div>
+        <h1 id="hero-heading">Emergency Help,<br /><span>Just a Click Away</span></h1>
+        <p className="hero-description">Book an ambulance, get quick assistance<br />and save lives.</p>
+        <div className="service-highlights">
+          {benefits.map((benefit, index) => <div className="service-benefit" key={benefit.label}>
+            <span className="benefit-icon"><img src={benefit.icon} alt="" /></span>
+            <b>{benefit.label}</b>
+            {index < benefits.length - 1 && <span className="benefit-divider" aria-hidden="true" />}
+          </div>)}
         </div>
-        <div className="hero-illustration" aria-hidden="true">
-          <svg className="heartbeat-line" viewBox="0 0 560 92" fill="none"><path d="M0 49h112l24-1 18-23 19 48 22-60 24 37h42l20-1 16-16 18 29 19-36 19 23h207" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/><path d="M282 20c-8-12-29-10-30 7-1 13 21 27 30 33 9-6 31-20 30-33-1-17-22-19-30-7Z" fill="#DC2626" stroke="#DC2626" strokeWidth="2"/></svg>
-          <img className="ambulance-photo" src={ambulancePhoto} alt="White ambulance with red emergency markings" />
-        </div>
-        <div className="hero-bottom-shape" />
       </section>
 
-      <section className="login-panel" aria-labelledby="login-heading">
-        <div className="login-card">
-          <div className="card-heading"><div className="mobile-brand-mark"><HeartPulse size={21}/></div><h2 id="login-heading">Welcome Back!</h2><p>Login to access your account</p></div>
-          <div className="account-tabs" role="tablist" aria-label="Choose account type">
-            <Link role="tab" aria-selected={!isDriver} to="/login/user" className={`account-tab ${!isDriver ? 'active' : ''}`}><UserRound size={18} /> User</Link>
-            <Link role="tab" aria-selected={isDriver} to="/login/driver" className={`account-tab ${isDriver ? 'active' : ''}`}><Truck size={18} /> Driver</Link>
-          </div>
-          <form className="login-form" onSubmit={submit} noValidate>
-            <label className="form-field"><span>Email or Mobile Number</span><input autoComplete="username" inputMode="email" type="text" value={identifier} onChange={(event) => {setIdentifier(event.target.value); setError(''); setVerificationAvailable(false);}} placeholder="Enter email or mobile number" aria-invalid={Boolean(error)} /></label>
-            <label className="form-field"><span>Password</span><span className="password-wrap"><input autoComplete="current-password" type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => {setPassword(event.target.value); setError('');}} placeholder="Enter your password" aria-invalid={Boolean(error && !password)} /><button type="button" className="password-toggle" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword}>{showPassword ? <EyeOff size={19}/> : <Eye size={19}/>}</button></span></label>
-            <div className="login-options"><label className="remember-option"><input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} /><span className="custom-check"><Check size={13}/></span>Remember Me</label><Link to="/forgot-password">Forgot Password?</Link></div>
-            {error && <div className="login-alert" role="alert">{error}{verificationAvailable && <button type="button" className="resend-link" disabled={busy} onClick={resendVerification}>Resend Verification Email</button>}</div>}
-            {notice && <div className="login-notice" role="status">{notice}</div>}
-            <button className="login-submit" type="submit" disabled={busy}>{busy ? <><span className="button-spinner"/> Logging in...</> : 'Login'}</button>
-          </form>
-          <div className="register-separator"><span>Don't have an account?</span></div>
-          <Link className="register-button" to="/register">Register Now</Link>
+      <section className={`login-card${hasFeedback ? ' has-feedback' : ''}`} aria-labelledby="login-heading">
+        <div className="card-heading">
+          <h2 id="login-heading">Welcome <span>Back!</span></h2>
+          <p>{isAdmin ? 'Administrator access' : 'Login to access your account'}</p>
         </div>
-        <p className="login-secure-note"><ShieldCheck size={15}/> Your information is protected and secure</p>
+        {!isAdmin && <div className="account-tabs" role="tablist" aria-label="Choose account type">
+          <button type="button" role="tab" aria-selected={!isDriver} onClick={() => navigate('/login/user')} className={`account-tab${!isDriver ? ' active' : ''}`}>
+            <img src={userIcon} alt="" /><span>User</span>
+          </button>
+          <button type="button" role="tab" aria-selected={isDriver} onClick={() => navigate('/login/driver')} className={`account-tab${isDriver ? ' active' : ''}`}>
+            <img src={driverIcon} alt="" /><span>Driver</span>
+          </button>
+        </div>}
+        {!isAdmin && <div className="tab-underline" aria-hidden="true"><span /></div>}
+
+        <form className="login-form" onSubmit={submit} noValidate>
+          <div className="credentials">
+            <label className="form-field">
+              <img src={emailMobileIcon} alt="" />
+              <input autoComplete="username" inputMode="email" type="text" value={identifier} onChange={(event) => { setIdentifier(event.target.value); setError(''); setVerificationAvailable(false); }} placeholder="Email or Mobile Number" aria-label="Email or Mobile Number" aria-invalid={Boolean(error)} />
+            </label>
+            <div className="form-field password-field">
+              <img src={passwordIcon} alt="" />
+              <input autoComplete="current-password" type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => { setPassword(event.target.value); setError(''); }} placeholder="Password" aria-label="Password" aria-invalid={Boolean(error && !password)} />
+              <button type="button" className="password-toggle" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword}>
+                {showPassword ? <Eye size={21} strokeWidth={1.8} /> : <img src={showPasswordIcon} alt="" />}
+              </button>
+            </div>
+          </div>
+          <div className="login-options">
+            <label className="remember-option">
+              <input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} />
+              <span className="custom-check"><Check size={13} /></span><span>Remember Me</span>
+            </label>
+            <Link to="/forgot-password">Forgot Password?</Link>
+          </div>
+          {(error || notice) && <div className={`login-feedback${notice ? ' success' : ''}`} role={notice ? 'status' : 'alert'}>
+            {error || notice}
+            {error && verificationAvailable && <button type="button" className="resend-link" disabled={busy} onClick={resendVerification}>Resend Verification Email</button>}
+          </div>}
+          <button className="login-submit" type="submit" disabled={busy}>
+            <span>{busy ? 'Logging in...' : 'Login'}</span>
+            {!busy && <img src={continueArrowIcon} alt="" />}
+            {busy && <span className="button-spinner" aria-hidden="true" />}
+          </button>
+        </form>
+        <div className="register-separator"><span>Don't have an account?</span></div>
+        <Link className="register-button" to="/register"><img src={addAccountIcon} alt="" /><span>Register Now</span></Link>
       </section>
+      </div>
     </div>
-    <footer className="auth-footer">Copyright {new Date().getFullYear()} MyAmbulance <span>|</span> Here when every second matters.</footer>
   </main>;
 };
 

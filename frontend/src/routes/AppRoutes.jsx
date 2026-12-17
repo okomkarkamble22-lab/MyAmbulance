@@ -15,6 +15,7 @@ import UnauthorizedPage from '../pages/public/UnauthorizedPage.jsx';
 import RegisterPage from '../pages/auth/RegisterPage.jsx';
 import ForgotPasswordPage from '../pages/auth/ForgotPasswordPage.jsx';
 import ResetPasswordPage from '../pages/auth/ResetPasswordPage.jsx';
+import VerifyEmailPage from '../pages/auth/VerifyEmailPage.jsx';
 import ProfilePage from '../pages/profile/ProfilePage.jsx';
 import ProtectedRoute from '../components/auth/ProtectedRoute.jsx';
 import HospitalLayout from '../layouts/HospitalLayout.jsx';
@@ -29,7 +30,9 @@ const AppRoutes = () => (
       <Route path="/login" element={<Navigate to="/login/user" replace />} />
       <Route path="/login/user" element={<LoginPage expectedRole="USER" />} />
       <Route path="/login/driver" element={<LoginPage expectedRole="DRIVER" />} />
+      <Route path="/login/admin" element={<LoginPage expectedRole="ADMIN" />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/verify-email" element={<VerifyEmailPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
     </Route>

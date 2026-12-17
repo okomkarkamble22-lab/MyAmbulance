@@ -1,6 +1,6 @@
 # MyAmbulance
 
-This repository contains the initial Node.js backend architecture for MyAmbulance. Feature implementations are intentionally deferred.
+MyAmbulance contains an Express/MongoDB API and a React frontend. Authentication includes patient registration and email verification, role-specific login, cookie-based sessions, password reset, and role-protected frontend routes.
 
 ## Backend stack
 
@@ -22,15 +22,19 @@ cp .env.example .env
 npm run dev
 ```
 
-Use `npm start` for production-style startup and `npm test` to run the starter test suite.
+Use `npm start` for production-style startup and `npm test` to run the backend unit and HTTP integration suites.
 
 ## Environment
 
-Copy `backend/.env.example` to `backend/.env` and provide `MONGODB_URI` and `JWT_SECRET` when those features are implemented. Do not commit `.env` or credentials.
+Copy `backend/.env.example` to `backend/.env`. Startup requires `MONGODB_URI` and a unique `JWT_SECRET` with at least 32 characters. Generate a secret with `node -e "console.log(require('crypto').randomBytes(48).toString('base64'))"`; do not commit `.env` or credentials.
+
+In production, configure `EMAIL_SERVICE_URL`, `EMAIL_FROM`, and `EMAIL_VERIFICATION_URL` with the HTTP email provider and the frontend verification route. `EMAIL_SERVICE_TOKEN` is available for providers that require bearer authentication. Without an email provider in development, registration still creates an unverified account, and the UI offers a resend action, but no verification or reset email can be delivered.
+
+Public registration always creates an unverified `PATIENT` User. `DRIVER`, `HOSPITAL`, and `ADMIN` accounts must be provisioned outside public registration; the corresponding business provisioning endpoints are not implemented yet. The existing role-specific API route files are placeholders and are not mounted as functional services.
 
 ## Frontend
 
-The React frontend is located in `frontend/` and uses Vite, Tailwind CSS v4, React Router, Axios, Leaflet, Socket.IO Client, React Context, Recharts, and Lucide React. It currently provides architecture scaffolding only: routes, role-specific layouts, shared components, API and socket clients, and placeholder pages.
+The React frontend is located in `frontend/` and uses Vite, Tailwind CSS v4, React Router, Axios, Leaflet, Socket.IO Client, React Context, Recharts, and Lucide React.
 
 ```bash
 cd frontend

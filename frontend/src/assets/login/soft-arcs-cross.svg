@@ -1,0 +1,18 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="1440" height="811.99" viewBox="0 0 1440 811.99" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Soft arcs and medical cross">
+<path id="Vector" d="M789.761 370.172C917.236 370.172 1020.57 290.354 1020.57 191.894C1020.57 93.4343 917.236 13.6167 789.761 13.6167C662.286 13.6167 558.947 93.4343 558.947 191.894C558.947 290.354 662.286 370.172 789.761 370.172Z" fill="url(#paint0_radial_0_88)"/>
+<path id="Vector_2" d="M415.981 273.712C503.828 113.521 624.402 16.2004 792.345 1.55929C639.043 -13.9431 476.268 86.8225 415.981 273.712Z" fill="url(#paint1_linear_0_88)"/>
+<path id="Vector_3" d="M516.746 211.703C559.809 131.607 609.761 88.5449 672.632 64.4301" stroke-width="4.30622" stroke="#F8B0AE" stroke-opacity="0.22"/>
+<path id="Vector_4" opacity="0.15" d="M708.804 137.636H747.56V101.464C747.56 98.0186 749.282 96.2961 752.727 96.2961H787.177C790.622 96.2961 792.345 98.0186 792.345 101.464V137.636H827.656C831.101 137.636 832.823 139.358 832.823 142.803V176.392C832.823 179.837 831.101 181.559 827.656 181.559H792.345V217.732C792.345 221.177 790.622 222.899 787.177 222.899H752.727C749.282 222.899 747.56 221.177 747.56 217.732V181.559H712.249C708.804 181.559 707.081 179.837 707.081 176.392V142.803C707.081 139.358 707.656 137.636 708.804 137.636Z" fill="#E9655D"/>
+</g>
+<defs>
+<radialGradient id="paint0_radial_0_88" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(789.761 191.894) scale(230.813 178.278)">
+<stop stop-color="#FEE1DB" stop-opacity="0.8"/>
+<stop offset="1" stop-color="#FEE1DB" stop-opacity="0"/>
+</radialGradient>
+<linearGradient id="paint1_linear_0_88" x1="415.981" y1="273.712" x2="676.376" y2="-84.339" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFD9D3" stop-opacity="0"/>
+<stop offset="1" stop-color="#ED746D" stop-opacity="0.18"/>
+</linearGradient>
+</defs>
+</svg>

@@ -51,7 +51,9 @@ export const login = async ({ email, password, accountType = 'USER' }) => {
   }
   if (!user || !(await user.comparePassword(password))) throw new ApiError(401, 'Invalid email or password');
   if (accountType === 'DRIVER' && user.role !== USER_ROLES.DRIVER) throw new ApiError(401, 'This account is not registered as an ambulance driver');
+  if (accountType === 'ADMIN' && user.role !== USER_ROLES.ADMIN) throw new ApiError(401, 'This account is not registered as an administrator');
   if (accountType === 'USER' && user.role === USER_ROLES.DRIVER) throw new ApiError(401, 'Use the ambulance driver login');
+  if (accountType === 'USER' && user.role === USER_ROLES.ADMIN) throw new ApiError(401, 'Use the administrator login');
   if (!user.isActive) throw new ApiError(403, 'This account is pending approval or inactive');
   if (user.role === USER_ROLES.PATIENT && !user.isVerified) throw new ApiError(403, 'Please verify your email before signing in');
   return { user: safeUser(user), token: generateToken(user) };

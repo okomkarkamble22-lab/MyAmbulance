@@ -20,4 +20,29 @@ const environment = {
   emailServiceToken: process.env.EMAIL_SERVICE_TOKEN || ''
 };
 
+const isPlaceholderSecret = (value) => /(change[-_ ]?me|changethis|development[-_ ]?secret|dev[-_ ]?secret|placeholder|example|your[-_ ]|^secret$|^password$)/i.test(value.trim());
+
+export const validateEnvironment = (config = environment) => {
+  const errors = [];
+  if (!config.mongoUri) errors.push('MONGODB_URI is required');
+  if (!config.jwtSecret || config.jwtSecret.length < 32 || isPlaceholderSecret(config.jwtSecret)) {
+    errors.push('JWT_SECRET must be a non-placeholder secret with at least 32 characters');
+  }
+  if (!Number.isFinite(config.port) || config.port < 1 || config.port > 65535) errors.push('PORT must be between 1 and 65535');
+  if (!config.clientUrl || !/^https?:\/\//i.test(config.clientUrl)) errors.push('CLIENT_URL must be an absolute HTTP(S) URL');
+  if (config.nodeEnv === 'production' && /^http:\/\//i.test(config.clientUrl)) errors.push('CLIENT_URL must use HTTPS in production');
+  if (config.emailServiceUrl && !/^https?:\/\//i.test(config.emailServiceUrl)) errors.push('EMAIL_SERVICE_URL must be an absolute HTTP(S) URL');
+  if (config.emailServiceUrl && (!config.emailFrom || !config.emailVerificationUrl)) {
+    errors.push('EMAIL_FROM and EMAIL_VERIFICATION_URL are required when EMAIL_SERVICE_URL is configured');
+  }
+  if (config.emailVerificationUrl && !/^https?:\/\//i.test(config.emailVerificationUrl)) errors.push('EMAIL_VERIFICATION_URL must be an absolute HTTP(S) URL');
+  if (config.nodeEnv === 'production' && (!config.emailServiceUrl || !config.emailFrom || !config.emailVerificationUrl)) {
+    errors.push('EMAIL_SERVICE_URL, EMAIL_FROM and EMAIL_VERIFICATION_URL are required in production');
+  }
+  if (config.nodeEnv === 'production' && /^http:\/\//i.test(config.emailServiceUrl)) errors.push('EMAIL_SERVICE_URL must use HTTPS in production');
+  if (config.nodeEnv === 'production' && /^http:\/\//i.test(config.emailVerificationUrl)) errors.push('EMAIL_VERIFICATION_URL must use HTTPS in production');
+  if (errors.length) throw new Error(`Invalid application configuration: ${errors.join('; ')}`);
+  return config;
+};
+
 export default environment;

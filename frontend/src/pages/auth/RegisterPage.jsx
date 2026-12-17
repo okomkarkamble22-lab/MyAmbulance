@@ -1,16 +1,92 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Eye, EyeOff, MailCheck } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
+import authApi from '../../services/auth.js';
 
 const RegisterPage = () => {
-  const { register } = useAuth(); const navigate = useNavigate();
-  const [form, setForm] = useState({ name: '', email: '', phone: '', password: '', confirmPassword: '', role: 'PATIENT' });
+  const { register } = useAuth();
+  const [form, setForm] = useState({ name: '', email: '', phone: '', password: '', confirmPassword: '' });
   const [showPassword, setShowPassword] = useState(false);
-  const [message, setMessage] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
-  const submit = async (event) => { event.preventDefault(); if (form.password !== form.confirmPassword) { setError('Passwords do not match'); return; } setBusy(true); setError(''); try { const { confirmPassword, ...payload } = form; const result = await register(payload); if (result.pendingApproval) setMessage('Your account was submitted for approval.'); else navigate(`/${result.user.role.toLowerCase()}`, { replace: true }); } catch (requestError) { setError(requestError.response?.data?.message || 'Unable to create account'); } finally { setBusy(false); } };
-  const change = (key) => (event) => setForm({ ...form, [key]: event.target.value });
-  return <main className="flex min-h-screen items-center justify-center bg-slate-50 p-6"><section className="w-full max-w-lg rounded-2xl bg-white p-8 shadow-sm ring-1 ring-slate-200"><p className="font-semibold text-teal-700">MyAmbulance</p><h1 className="mt-4 text-3xl font-bold text-slate-900">Create your account</h1><p className="mt-2 text-slate-600">Access trusted ambulance coordination services.</p><form onSubmit={submit} className="mt-8 grid gap-4 sm:grid-cols-2"><Field label="Full name" value={form.name} onChange={change('name')} /><Field label="Phone" value={form.phone} onChange={change('phone')} required={false} pattern="[0-9+ ()-]{7,20}" /><Field label="Email" type="email" value={form.email} onChange={change('email')} /><label className="text-sm font-medium text-slate-700">Account type<select value={form.role} onChange={change('role')} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-3"><option value="PATIENT">User</option><option value="DRIVER">Ambulance driver</option><option value="HOSPITAL">Hospital</option></select></label><Field label="Password" type={showPassword ? 'text' : 'password'} value={form.password} onChange={change('password')} minLength="8" toggle={() => setShowPassword(!showPassword)} showing={showPassword} /><Field label="Confirm password" type={showPassword ? 'text' : 'password'} value={form.confirmPassword} onChange={change('confirmPassword')} minLength="8" /><div className="sm:col-span-2">{error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}{message && <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">{message}</p>}<button disabled={busy} className="mt-4 w-full rounded-lg bg-teal-700 px-4 py-3 font-semibold text-white disabled:opacity-60">{busy ? 'Creating account…' : 'Create account'}</button><p className="mt-4 text-center text-sm text-slate-600">Already registered? <Link className="text-teal-700 hover:underline" to="/login">Sign in</Link></p></div></form></section></main>;
+  const [submittedEmail, setSubmittedEmail] = useState('');
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const change = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
+  const submit = async (event) => {
+    event.preventDefault();
+    setError('');
+    setMessage('');
+    if (form.password !== form.confirmPassword) { setError('Passwords do not match.'); return; }
+    setBusy(true);
+    try {
+      const { confirmPassword, ...payload } = form;
+      await register(payload);
+      setSubmittedEmail(form.email.trim());
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'Unable to create your account. Check your details and try again.');
+    } finally { setBusy(false); }
+  };
+
+  const resend = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const response = await authApi.resendVerification({ email: submittedEmail });
+      setMessage(response.data?.message || 'If an unverified account exists, new instructions will be sent.');
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'Could not send another email. Please try again shortly.');
+    } finally { setBusy(false); }
+  };
+
+  if (submittedEmail) return <main className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
+    <section className="w-full max-w-lg rounded-2xl bg-white p-8 text-center shadow-sm ring-1 ring-slate-200 sm:p-10" aria-labelledby="verification-title">
+      <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-red-50 text-red-600"><MailCheck size={29} aria-hidden="true" /></span>
+      <h1 id="verification-title" className="mt-5 text-3xl font-bold text-slate-900">Check your email</h1>
+      <p className="mt-3 text-slate-600">We sent a verification link to <strong className="break-all text-slate-800">{submittedEmail}</strong>. Verify your address before signing in.</p>
+      {error && <p className="mt-5 rounded-lg bg-red-50 p-3 text-left text-sm text-red-700" role="alert">{error}</p>}
+      {message && <p className="mt-5 rounded-lg bg-emerald-50 p-3 text-left text-sm text-emerald-700" role="status">{message}</p>}
+      <button type="button" onClick={resend} disabled={busy} className="mt-6 w-full rounded-lg border border-red-600 px-4 py-3 font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60">
+        {busy ? 'Sending…' : 'Resend verification email'}
+      </button>
+      <Link className="mt-4 inline-block font-semibold text-red-700 hover:underline" to="/login/user">Return to login</Link>
+    </section>
+  </main>;
+
+  return <main className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
+    <section className="w-full max-w-lg rounded-2xl bg-white p-8 shadow-sm ring-1 ring-slate-200 sm:p-10" aria-labelledby="register-title">
+      <p className="font-semibold text-red-700">MyAmbulance</p>
+      <h1 id="register-title" className="mt-4 text-3xl font-bold text-slate-900">Create your account</h1>
+      <p className="mt-2 text-slate-600">Sign up for ambulance coordination services.</p>
+      <form onSubmit={submit} className="mt-8 grid gap-4 sm:grid-cols-2">
+        <Field label="Full name" autoComplete="name" value={form.name} onChange={change('name')} />
+        <Field label="Phone" type="tel" autoComplete="tel" value={form.phone} onChange={change('phone')} required={false} pattern="[0-9+ ()-]{7,20}" />
+        <Field label="Email" type="email" autoComplete="email" value={form.email} onChange={change('email')} />
+        <div className="hidden sm:block" aria-hidden="true" />
+        <Field label="Password" autoComplete="new-password" type={showPassword ? 'text' : 'password'} value={form.password} onChange={change('password')} minLength="8" toggle={() => setShowPassword((visible) => !visible)} showing={showPassword} />
+        <Field label="Confirm password" autoComplete="new-password" type={showPassword ? 'text' : 'password'} value={form.confirmPassword} onChange={change('confirmPassword')} minLength="8" />
+        <div className="sm:col-span-2">
+          {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{error}</p>}
+          <button disabled={busy} className="mt-4 w-full rounded-lg bg-red-700 px-4 py-3 font-semibold text-white hover:bg-red-800 disabled:opacity-60">
+            {busy ? 'Creating account…' : 'Create account'}
+          </button>
+          <p className="mt-4 text-center text-sm text-slate-600">Already registered? <Link className="font-semibold text-red-700 hover:underline" to="/login/user">Sign in</Link></p>
+        </div>
+      </form>
+    </section>
+  </main>;
 };
-const Field = ({ label, type = 'text', value, onChange, required = true, pattern, minLength, toggle, showing }) => <label className="text-sm font-medium text-slate-700">{label}<div className="relative mt-1"><input required={required} pattern={pattern} minLength={minLength} type={type} value={value} onChange={onChange} className="w-full rounded-lg border border-slate-300 px-3 py-3 pr-11 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100" />{toggle && <button type="button" onClick={toggle} className="absolute right-3 top-3 text-slate-500" aria-label={showing ? 'Hide password' : 'Show password'}>{showing ? <EyeOff size={19} /> : <Eye size={19} />}</button>}</div></label>;
+
+const Field = ({ label, type = 'text', value, onChange, required = true, pattern, minLength, toggle, showing, autoComplete }) => (
+  <label className="text-sm font-medium text-slate-700">{label}
+    <span className="relative mt-1 block">
+      <input autoComplete={autoComplete} required={required} pattern={pattern} minLength={minLength} type={type} value={value} onChange={onChange} className="w-full rounded-lg border border-slate-300 px-3 py-3 pr-11 outline-none focus:border-red-600 focus:ring-2 focus:ring-red-100" />
+      {toggle && <button type="button" onClick={toggle} className="absolute right-3 top-3 text-slate-500" aria-label={showing ? 'Hide password' : 'Show password'}>{showing ? <EyeOff size={19} /> : <Eye size={19} />}</button>}
+    </span>
+  </label>
+);
+
 export default RegisterPage;
