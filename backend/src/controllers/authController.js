@@ -24,7 +24,7 @@ export const register = async (request, response) => {
   const { name, email, phone, password } = request.body;
   const result = await authService.register({ name, email, phone, password });
   if (result.token) setAuthCookie(response, result.token);
-  return response.status(201).json(new ApiResponse({ user: result.user, pendingApproval: result.pendingApproval, verificationRequired: result.verificationRequired }, 'Registration successful. Verify your email before signing in.'));
+  return response.status(201).json(new ApiResponse({ user: result.user, pendingApproval: result.pendingApproval, verificationRequired: result.verificationRequired }, result.resent ? 'If an account needs verification, new instructions will be sent.' : 'Registration successful. Verify your email before signing in.'));
 };
 
 export const login = async (request, response) => {

@@ -9,7 +9,14 @@ const safeUser = (user) => user.toSafeObject();
 
 export const register = async ({ name, email, phone, password }) => {
   const normalizedEmail = email.trim().toLowerCase();
-  if (await User.exists({ email: normalizedEmail })) throw new ApiError(409, 'An account with this email already exists');
+  const existingUser = await User.findOne({ email: normalizedEmail }).select('+emailVerificationToken +emailVerificationExpires');
+  if (existingUser) {
+    if (existingUser.isVerified || existingUser.role !== USER_ROLES.PATIENT) {
+      throw new ApiError(409, 'An account with this email already exists');
+    }
+    await resendVerification(normalizedEmail);
+    return { user: safeUser(existingUser), pendingApproval: false, verificationRequired: true, resent: true };
+  }
 
   const rawToken = crypto.randomBytes(32).toString('hex');
 
@@ -32,7 +39,8 @@ export const register = async ({ name, email, phone, password }) => {
     user.emailVerificationToken = undefined;
     user.emailVerificationExpires = undefined;
     await user.save({ validateBeforeSave: false });
-    console.error('Verification email delivery failed');
+    console.error(`Verification email delivery failed: ${error.message}`);
+    throw new ApiError(503, 'Your account was created, but verification email delivery failed. Please request another verification email later.');
   }
 
   return { user: safeUser(user), pendingApproval: false, verificationRequired: true };
@@ -83,12 +91,13 @@ export const resendVerification = async (email) => {
   try {
     const delivered = await emailService.sendVerificationEmail({ email: user.email, token: rawToken });
     if (delivered === false) throw new Error('Verification email delivery is unavailable');
-  } catch {
+  } catch (error) {
     await User.updateOne(
       { _id: user._id, emailVerificationToken: hashedToken },
       { $unset: { emailVerificationToken: 1, emailVerificationExpires: 1 } }
     );
-    console.error('Verification email delivery failed');
+    console.error(`Verification email delivery failed: ${error.message}`);
+    throw new ApiError(503, 'Verification email delivery is temporarily unavailable');
   }
 };
 

@@ -20,7 +20,7 @@ describe('email verification workflow', () => {
   test('registration stores a token hash and sends the raw token only by email', async () => {
     let created;
     const user = { email: 'patient@example.com', toSafeObject: () => ({ email: 'patient@example.com', isVerified: false }) };
-    jest.spyOn(User, 'exists').mockResolvedValue(false);
+    jest.spyOn(User, 'findOne').mockReturnValue({ select: jest.fn().mockResolvedValue(null) });
     jest.spyOn(User, 'create').mockImplementation(async (data) => { created = data; return user; });
     emailService.sendVerificationEmail.mockResolvedValue(true);
 
@@ -90,7 +90,7 @@ describe('email verification workflow', () => {
       toSafeObject: () => ({ isVerified: false }),
       save: jest.fn().mockResolvedValue(undefined)
     };
-    jest.spyOn(User, 'exists').mockResolvedValue(false);
+    jest.spyOn(User, 'findOne').mockReturnValue({ select: jest.fn().mockResolvedValue(null) });
     jest.spyOn(User, 'create').mockImplementation(async (data) => {
       user.emailVerificationToken = data.emailVerificationToken;
       user.emailVerificationExpires = data.emailVerificationExpires;
@@ -99,9 +99,25 @@ describe('email verification workflow', () => {
     emailService.sendVerificationEmail.mockRejectedValue(new Error('mail unavailable'));
     jest.spyOn(console, 'error').mockImplementation(() => {});
 
-    await authService.register({ name: 'Patient One', email: user.email, password: 'Password123!' });
+    await expect(authService.register({ name: 'Patient One', email: user.email, password: 'Password123!' }))
+      .rejects.toMatchObject({ statusCode: 503 });
     expect(user.emailVerificationToken).toBeUndefined();
     expect(user.emailVerificationExpires).toBeUndefined();
+  });
+
+  test('a later resend creates a fresh token after delivery becomes available', async () => {
+    const user = {
+      _id: 'user-id', email: 'patient@example.com', role: USER_ROLES.PATIENT, isVerified: false,
+      emailVerificationToken: undefined, emailVerificationExpires: undefined,
+      save: jest.fn().mockResolvedValue(undefined)
+    };
+    jest.spyOn(User, 'findOne').mockReturnValue({ select: jest.fn().mockResolvedValue(user) });
+    emailService.sendVerificationEmail.mockResolvedValue(true);
+
+    await expect(authService.resendVerification(user.email)).resolves.toBeUndefined();
+    const rawToken = emailService.sendVerificationEmail.mock.calls[0][0].token;
+    expect(user.emailVerificationToken).toBe(crypto.createHash('sha256').update(rawToken).digest('hex'));
+    expect(user.emailVerificationExpires).toBeInstanceOf(Date);
   });
 
   test('unverified PATIENTs cannot log in while provisioned DRIVER and HOSPITAL roles remain eligible', async () => {

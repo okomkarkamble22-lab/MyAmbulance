@@ -1,7 +1,10 @@
 // Loads and exposes environment settings for the backend.
 import dotenv from 'dotenv';
+import path from 'path';
+import { fileURLToPath } from 'url';
 
-dotenv.config();
+const configDirectory = path.dirname(fileURLToPath(import.meta.url));
+dotenv.config({ path: path.resolve(configDirectory, '../../.env') });
 
 const environment = {
   nodeEnv: process.env.NODE_ENV || 'development',
@@ -35,6 +38,8 @@ export const validateEnvironment = (config = environment) => {
   if (config.emailServiceUrl && (!config.emailFrom || !config.emailVerificationUrl)) {
     errors.push('EMAIL_FROM and EMAIL_VERIFICATION_URL are required when EMAIL_SERVICE_URL is configured');
   }
+  if (config.emailServiceUrl && !config.emailServiceToken) errors.push('EMAIL_SERVICE_TOKEN is required when EMAIL_SERVICE_URL is configured');
+  if (config.emailServiceUrl && config.emailServiceUrl !== 'https://api.resend.com/emails') errors.push('EMAIL_SERVICE_URL must be https://api.resend.com/emails for Resend delivery');
   if (config.emailVerificationUrl && !/^https?:\/\//i.test(config.emailVerificationUrl)) errors.push('EMAIL_VERIFICATION_URL must be an absolute HTTP(S) URL');
   if (config.nodeEnv === 'production' && (!config.emailServiceUrl || !config.emailFrom || !config.emailVerificationUrl)) {
     errors.push('EMAIL_SERVICE_URL, EMAIL_FROM and EMAIL_VERIFICATION_URL are required in production');

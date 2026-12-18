@@ -49,7 +49,7 @@ describe('public registration security', () => {
 
   test('normal registration creates an active, unverified PATIENT account', async () => {
     let createdUser;
-    jest.spyOn(User, 'exists').mockResolvedValue(false);
+    jest.spyOn(User, 'findOne').mockReturnValue({ select: jest.fn().mockResolvedValue(null) });
     jest.spyOn(User, 'create').mockImplementation(async (attributes) => {
       createdUser = attributes;
       return { toSafeObject: () => ({ role: attributes.role, isActive: attributes.isActive, isVerified: attributes.isVerified }) };
@@ -85,7 +85,7 @@ describe('public registration security', () => {
     'service ignores a client-supplied %s role and account status fields',
     async (role) => {
       let createdUser;
-      jest.spyOn(User, 'exists').mockResolvedValue(false);
+      jest.spyOn(User, 'findOne').mockReturnValue({ select: jest.fn().mockResolvedValue(null) });
       jest.spyOn(User, 'create').mockImplementation(async (attributes) => {
         createdUser = attributes;
         return { toSafeObject: () => ({ role: attributes.role }) };
@@ -133,13 +133,14 @@ describe('public registration security', () => {
 
   test('duplicate email is rejected before creating another user', async () => {
     jest.spyOn(User, 'exists').mockResolvedValue(true);
+    jest.spyOn(User, 'findOne').mockReturnValue({ select: jest.fn().mockResolvedValue({ isVerified: true, role: USER_ROLES.PATIENT }) });
     const createSpy = jest.spyOn(User, 'create');
 
     await expect(authService.register({
       name: 'Test User', email: 'TEST@example.com', password: 'Password123!'
     })).rejects.toMatchObject({ statusCode: 409 });
 
-    expect(User.exists).toHaveBeenCalledWith({ email: 'test@example.com' });
+    expect(User.findOne).toHaveBeenCalledWith({ email: 'test@example.com' });
     expect(createSpy).not.toHaveBeenCalled();
   });
 

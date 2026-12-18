@@ -25,7 +25,13 @@ const RegisterPage = () => {
       await register(payload);
       setSubmittedEmail(form.email.trim());
     } catch (requestError) {
-      setError(requestError.response?.data?.message || 'Unable to create your account. Check your details and try again.');
+      const status = requestError.response?.status;
+      if (status === 409) {
+        setSubmittedEmail(form.email.trim());
+        setMessage('If this email needs verification, you can request a new message below.');
+      } else {
+        setError(requestError.response?.data?.message || 'Unable to create your account. Check your details and try again.');
+      }
     } finally { setBusy(false); }
   };
 
@@ -46,7 +52,7 @@ const RegisterPage = () => {
     <section className="w-full max-w-lg rounded-2xl bg-white p-8 text-center shadow-sm ring-1 ring-slate-200 sm:p-10" aria-labelledby="verification-title">
       <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-red-50 text-red-600"><MailCheck size={29} aria-hidden="true" /></span>
       <h1 id="verification-title" className="mt-5 text-3xl font-bold text-slate-900">Check your email</h1>
-      <p className="mt-3 text-slate-600">We sent a verification link to <strong className="break-all text-slate-800">{submittedEmail}</strong>. Verify your address before signing in.</p>
+      <p className="mt-3 text-slate-600">If this email needs verification, use the button below to request a fresh link. Verify your address before signing in.</p>
       {error && <p className="mt-5 rounded-lg bg-red-50 p-3 text-left text-sm text-red-700" role="alert">{error}</p>}
       {message && <p className="mt-5 rounded-lg bg-emerald-50 p-3 text-left text-sm text-emerald-700" role="status">{message}</p>}
       <button type="button" onClick={resend} disabled={busy} className="mt-6 w-full rounded-lg border border-red-600 px-4 py-3 font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60">
