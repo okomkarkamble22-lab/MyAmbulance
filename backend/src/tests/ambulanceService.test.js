@@ -327,27 +327,27 @@ describe('Ambulance Service', () => {
       });
     });
 
-   test('should filter ambulances by location without an arbitrary radius', async () => {
-  mockAmbulanceFind.mockResolvedValue([]);
+    test('should filter ambulances by location without an arbitrary radius', async () => {
+      mockAmbulanceFind.mockResolvedValue([]);
 
-  await ambulanceService.getAvailableAmbulances({
-    longitude: 73.8567,
-    latitude: 18.5204
-  });
+      await ambulanceService.getAvailableAmbulances({
+        longitude: 73.8567,
+        latitude: 18.5204
+      });
 
-  expect(mockAmbulanceFind).toHaveBeenCalledWith({
-    isActive: true,
-    status: AMBULANCE_STATUSES.AVAILABLE,
-    location: {
-      $near: {
-        $geometry: {
-          type: 'Point',
-          coordinates: [73.8567, 18.5204]
+      expect(mockAmbulanceFind).toHaveBeenCalledWith({
+        isActive: true,
+        status: AMBULANCE_STATUSES.AVAILABLE,
+        location: {
+          $near: {
+            $geometry: {
+              type: 'Point',
+              coordinates: [73.8567, 18.5204]
+            }
+          }
         }
-      }
-    }
-  });
-});
+      });
+    });
 
     test('should use custom maximum distance', async () => {
       mockAmbulanceFind.mockResolvedValue([]);
@@ -518,6 +518,21 @@ describe('Ambulance Service', () => {
         { new: true, runValidators: true }
       );
     });
+
+    test('should return 404 when ambulance does not exist', async () => {
+      const populate = jest.fn().mockResolvedValue(null);
+
+      mockAmbulanceFindOneAndUpdate.mockReturnValue({ populate });
+
+      await expect(
+        ambulanceService.updateAmbulance(
+          '507f1f77bcf86cd799439011',
+          { category: 'ALS' }
+        )
+      ).rejects.toMatchObject({
+        statusCode: 404
+      });
+    });
   });
 
   describe('updateAmbulanceStatus', () => {
@@ -557,6 +572,19 @@ describe('Ambulance Service', () => {
       });
 
       expect(mockAmbulanceFindOneAndUpdate).not.toHaveBeenCalled();
+    });
+
+    test('should return 404 when ambulance does not exist', async () => {
+      mockAmbulanceFindOneAndUpdate.mockResolvedValue(null);
+
+      await expect(
+        ambulanceService.updateAmbulanceStatus(
+          '507f1f77bcf86cd799439011',
+          AMBULANCE_STATUSES.ON_TRIP
+        )
+      ).rejects.toMatchObject({
+        statusCode: 404
+      });
     });
   });
 

@@ -111,7 +111,34 @@ describe('Ambulance HTTP integration', () => {
 
     expect(response.status).toBe(403);
   });
+    test.each(['DRIVER', 'HOSPITAL'])(
+    '%s users cannot access ambulance management endpoints',
+    async (role) => {
+      const user = {
+        _id: `${role.toLowerCase()}-test-id`,
+        role,
+        isActive: true,
+        passwordChangedAt: null
+      };
 
+      jest.spyOn(User, 'findById').mockResolvedValue(user);
+
+      const token = createToken(user);
+      const response = await fetch(`${baseUrl}/ambulances`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+
+      expect(response.status).toBe(403);
+    }
+  );
+
+  test('ambulance management rejects invalid JWT tokens', async () => {
+    const response = await fetch(`${baseUrl}/ambulances`, {
+      headers: { Authorization: 'Bearer invalid-token' }
+    });
+
+    expect(response.status).toBe(401);
+  });
   test('admin users can access ambulance management endpoints', async () => {
     jest.spyOn(User, 'findById').mockResolvedValue(adminUser);
 
