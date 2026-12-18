@@ -56,39 +56,42 @@ const ambulanceSchema = new mongoose.Schema(
       required: true
     },
 
-    location: {
-      type: {
-        type: String,
-        enum: ['Point'],
-        default: 'Point'
-      },
-      coordinates: {
-        type: [Number],
-        default: undefined,
-        validate: {
-          validator: (coordinates) => {
-            if (coordinates === undefined) return true;
-
-            if (!Array.isArray(coordinates) || coordinates.length !== 2) {
-              return false;
-            }
-
-            const [longitude, latitude] = coordinates;
-
-            return (
-              Number.isFinite(longitude) &&
-              Number.isFinite(latitude) &&
-              longitude >= -180 &&
-              longitude <= 180 &&
-              latitude >= -90 &&
-              latitude <= 90
-            );
+      location: {
+        type: new mongoose.Schema(
+        {
+          type: {
+            type: String,
+            enum: ['Point'],
+            default: 'Point'
           },
-          message: 'Coordinates must contain valid longitude and latitude'
-        }
-      }
-    },
+          coordinates: {
+            type: [Number],
+            required: true,
+            validate: {
+              validator: (coordinates) => {
+                if (!Array.isArray(coordinates) || coordinates.length !== 2) {
+                  return false;
+                }
 
+                const [longitude, latitude] = coordinates;
+
+                return (
+                  Number.isFinite(longitude) &&
+                  Number.isFinite(latitude) &&
+                  longitude >= -180 &&
+                  longitude <= 180 &&
+                  latitude >= -90 &&
+                  latitude <= 90
+                );
+              },
+              message: 'Coordinates must contain valid longitude and latitude'
+            }
+          }
+        },
+        { _id: false }
+      ),
+      default: undefined
+    },
     isActive: {
       type: Boolean,
       default: true
@@ -98,7 +101,6 @@ const ambulanceSchema = new mongoose.Schema(
     timestamps: true
   }
 );
-
 // Geospatial index for ambulance location searches.
 ambulanceSchema.index({ location: '2dsphere' });
 
