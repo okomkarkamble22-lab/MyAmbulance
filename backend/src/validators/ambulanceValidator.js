@@ -1,5 +1,5 @@
 
-import { body } from 'express-validator';
+import { body, query } from 'express-validator';
 import mongoose from 'mongoose';
 import {
   AMBULANCE_CATEGORIES,
@@ -130,4 +130,112 @@ export const updateAmbulanceStatusValidator = [
     .withMessage('Ambulance status is required')
     .isIn(Object.values(AMBULANCE_STATUSES))
     .withMessage('Invalid ambulance status')
+];
+
+// Validation for the admin ambulance listing query.
+export const ambulanceQueryValidator = [
+  query('page')
+    .optional()
+    .isInt({ min: 1 })
+    .withMessage('Page must be a positive integer')
+    .toInt(),
+
+  query('limit')
+    .optional()
+    .isInt({ min: 1, max: 100 })
+    .withMessage('Limit must be between 1 and 100')
+    .toInt(),
+
+  query('sortBy')
+    .optional()
+    .isIn(['createdAt', 'vehicleNumber', 'category', 'status'])
+    .withMessage('Invalid sort field'),
+
+  query('sortOrder')
+    .optional()
+    .isIn(['asc', 'desc'])
+    .withMessage('Sort order must be asc or desc'),
+
+  query('category')
+    .optional()
+    .isIn(Object.values(AMBULANCE_CATEGORIES))
+    .withMessage('Invalid ambulance category'),
+
+  query('status')
+    .optional()
+    .isIn(Object.values(AMBULANCE_STATUSES))
+    .withMessage('Invalid ambulance status'),
+
+  query('hospital')
+    .optional()
+    .custom((value) => mongoose.isValidObjectId(value))
+    .withMessage('Invalid hospital ID')
+];
+// Validation for available ambulance search filters.
+
+export const availableAmbulanceQueryValidator = [
+  query('category')
+    .optional()
+    .notEmpty()
+    .withMessage('Category cannot be empty')
+    .isIn(Object.values(AMBULANCE_CATEGORIES))
+    .withMessage('Invalid ambulance category'),
+
+  query('hospital')
+    .optional()
+    .notEmpty()
+    .withMessage('Hospital ID cannot be empty')
+    .custom((value) => mongoose.isValidObjectId(value))
+    .withMessage('Invalid hospital ID'),
+
+  query('longitude')
+    .optional()
+    .notEmpty()
+    .withMessage('Longitude cannot be empty')
+    .isFloat({ min: -180, max: 180 })
+    .withMessage('Longitude must be between -180 and 180')
+    .toFloat(),
+
+  query('latitude')
+    .optional()
+    .notEmpty()
+    .withMessage('Latitude cannot be empty')
+    .isFloat({ min: -90, max: 90 })
+    .withMessage('Latitude must be between -90 and 90')
+    .toFloat(),
+
+  query()
+    .custom((value, { req }) => {
+      const hasLongitude = req.query.longitude !== undefined;
+      const hasLatitude = req.query.latitude !== undefined;
+
+      if (hasLongitude !== hasLatitude) {
+        throw new Error(
+          'Longitude and latitude must be provided together'
+        );
+      }
+
+      return true;
+    }),
+
+  query('maxDistance')
+    .optional()
+    .notEmpty()
+    .withMessage('Maximum distance cannot be empty')
+    .isFloat({ gt: 0 })
+    .withMessage('Maximum distance must be a positive number')
+    .toFloat()
+    .custom((value, { req }) => {
+      if (
+        value !== undefined &&
+        (req.query.longitude === undefined ||
+          req.query.latitude === undefined)
+      ) {
+        throw new Error(
+          'Longitude and latitude are required when using maximum distance'
+        );
+      }
+
+      return true;
+    })
 ];

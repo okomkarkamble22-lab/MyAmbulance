@@ -62,6 +62,7 @@ const registerAmbulance = async (ambulanceData) => {
 };
 
 // Retrieve all active ambulances with optional filters.
+
 const getAllAmbulances = async (filters = {}) => {
   const query = { isActive: true };
 
@@ -69,11 +70,47 @@ const getAllAmbulances = async (filters = {}) => {
   if (filters.status) query.status = filters.status;
   if (filters.hospital) query.hospital = filters.hospital;
 
-  return Ambulance.find(query)
-    .populate('driver', 'name email phone')
-    .sort({ createdAt: -1 });
-};
+  // Pagination defaults.
+  const page = Number(filters.page) || 1;
+  const limit = Number(filters.limit) || 10;
+  const skip = (page - 1) * limit;
 
+  // Only allow approved sorting fields.
+  const allowedSortFields = [
+    'createdAt',
+    'vehicleNumber',
+    'category',
+    'status'
+  ];
+
+  const sortBy = allowedSortFields.includes(filters.sortBy)
+    ? filters.sortBy
+    : 'createdAt';
+
+  const sortOrder = filters.sortOrder === 'asc' ? 1 : -1;
+  const sortOptions = { [sortBy]: sortOrder };
+
+  // Fetch records and total count together.
+  const [ambulances, total] = await Promise.all([
+    Ambulance.find(query)
+      .populate('driver', 'name email phone')
+      .sort(sortOptions)
+      .skip(skip)
+      .limit(limit),
+
+    Ambulance.countDocuments(query)
+  ]);
+
+  return {
+    ambulances,
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit)
+    }
+  };
+};
 // Retrieve only available ambulances.
 // This endpoint is public, so driver information is not exposed.
 const getAvailableAmbulances = async (filters = {}) => {
@@ -85,9 +122,58 @@ const getAvailableAmbulances = async (filters = {}) => {
   if (filters.category) query.category = filters.category;
   if (filters.hospital) query.hospital = filters.hospital;
 
+  const hasLongitude = filters.longitude !== undefined;
+  const hasLatitude = filters.latitude !== undefined;
+
+  if (hasLongitude !== hasLatitude) {
+    throw new ApiError(
+      400,
+      'Longitude and latitude must be provided together'
+    );
+  }
+
+  if (hasLongitude && hasLatitude) {
+    const longitude = Number(filters.longitude);
+    const latitude = Number(filters.latitude);
+
+    if (
+      !Number.isFinite(longitude) ||
+      longitude < -180 ||
+      longitude > 180 ||
+      !Number.isFinite(latitude) ||
+      latitude < -90 ||
+      latitude > 90
+    ) {
+      throw new ApiError(400, 'Invalid location coordinates');
+    }
+
+    const nearQuery = {
+      $geometry: {
+        type: 'Point',
+        coordinates: [longitude, latitude]
+      }
+    };
+
+    if (filters.maxDistance !== undefined) {
+      const maxDistance = Number(filters.maxDistance);
+
+      if (!Number.isFinite(maxDistance) || maxDistance <= 0) {
+        throw new ApiError(400, 'Maximum distance must be positive');
+      }
+
+      nearQuery.$maxDistance = maxDistance;
+    }
+
+    query.location = {
+      $near: nearQuery
+    };
+
+    // MongoDB returns nearby results in distance order.
+    return Ambulance.find(query);
+  }
+
   return Ambulance.find(query).sort({ createdAt: -1 });
 };
-
 // Retrieve ambulance details using its ID.
 // This endpoint is public, so driver information is not exposed.
 const getAmbulanceById = async (ambulanceId) => {

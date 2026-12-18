@@ -8,9 +8,10 @@ import ambulanceController from '../controllers/ambulanceController.js';
 import {
   createAmbulanceValidator,
   updateAmbulanceValidator,
-  updateAmbulanceStatusValidator
+  updateAmbulanceStatusValidator,
+  ambulanceQueryValidator,
+  availableAmbulanceQueryValidator
 } from '../validators/ambulanceValidator.js';
-
 import asyncHandler from '../utils/asyncHandler.js';
 
 const router = Router();
@@ -18,6 +19,8 @@ const router = Router();
 // Public ambulance search.
 router.get(
   '/available',
+  availableAmbulanceQueryValidator,
+  validateMiddleware,
   asyncHandler(ambulanceController.getAvailableAmbulances)
 );
 
@@ -44,9 +47,10 @@ router.post(
 // Retrieve all ambulances.
 router.get(
   '/',
+  ambulanceQueryValidator,
+  validateMiddleware,
   asyncHandler(ambulanceController.getAllAmbulances)
 );
-
 // Update ambulance information.
 router.patch(
   '/:id',

@@ -11,11 +11,16 @@ const registerAmbulance = async (request, response) => {
 };
 
 const getAllAmbulances = async (request, response) => {
-  const ambulances = await ambulanceService.getAllAmbulances(request.query);
+  const result = await ambulanceService.getAllAmbulances(request.query);
 
-  return response.status(200).json(
-    new ApiResponse(ambulances, 'Ambulances retrieved successfully')
+  const apiResponse = new ApiResponse(
+    result.ambulances,
+    'Ambulances retrieved successfully'
   );
+
+  apiResponse.pagination = result.pagination;
+
+  return response.status(200).json(apiResponse);
 };
 
 const getAvailableAmbulances = async (request, response) => {

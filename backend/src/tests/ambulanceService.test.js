@@ -6,6 +6,7 @@ const mockAmbulanceFindOne = jest.fn();
 const mockAmbulanceCreate = jest.fn();
 const mockAmbulanceFind = jest.fn();
 const mockAmbulanceFindOneAndUpdate = jest.fn();
+const mockAmbulanceCountDocuments = jest.fn();
 const mockUserFindOne = jest.fn();
 
 // Mock Ambulance model using Jest ES module mocking.
@@ -14,6 +15,7 @@ jest.unstable_mockModule('../models/Ambulance.js', () => ({
     findOne: mockAmbulanceFindOne,
     create: mockAmbulanceCreate,
     find: mockAmbulanceFind,
+    countDocuments: mockAmbulanceCountDocuments,
     findOneAndUpdate: mockAmbulanceFindOneAndUpdate
   },
   AMBULANCE_STATUSES: {
@@ -35,10 +37,11 @@ jest.unstable_mockModule('../models/User.js', () => ({
 }));
 
 // Import mocked models and service after registering mocks.
-const { default: Ambulance, AMBULANCE_STATUSES } =
+const { AMBULANCE_STATUSES } =
   await import('../models/Ambulance.js');
 
-const { USER_ROLES } = await import('../models/User.js');
+const { USER_ROLES } =
+  await import('../models/User.js');
 
 const { default: ambulanceService } =
   await import('../services/ambulanceService.js');
@@ -46,6 +49,7 @@ const { default: ambulanceService } =
 describe('Ambulance Service', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockAmbulanceCountDocuments.mockResolvedValue(0);
   });
 
   describe('registerAmbulance', () => {
@@ -168,6 +172,83 @@ describe('Ambulance Service', () => {
     });
   });
 
+  describe('getAllAmbulances', () => {
+    test('should return paginated ambulances with default settings', async () => {
+      const ambulances = [
+        { vehicleNumber: 'MH12AB1234' }
+      ];
+
+      const limit = jest.fn().mockResolvedValue(ambulances);
+      const skip = jest.fn().mockReturnValue({ limit });
+      const sort = jest.fn().mockReturnValue({ skip });
+      const populate = jest.fn().mockReturnValue({ sort });
+
+      mockAmbulanceFind.mockReturnValue({ populate });
+      mockAmbulanceCountDocuments.mockResolvedValue(25);
+
+      const result = await ambulanceService.getAllAmbulances();
+
+      expect(mockAmbulanceFind).toHaveBeenCalledWith({
+        isActive: true
+      });
+
+      expect(populate).toHaveBeenCalledWith(
+        'driver',
+        'name email phone'
+      );
+
+      expect(sort).toHaveBeenCalledWith({ createdAt: -1 });
+      expect(skip).toHaveBeenCalledWith(0);
+      expect(limit).toHaveBeenCalledWith(10);
+
+      expect(mockAmbulanceCountDocuments).toHaveBeenCalledWith({
+        isActive: true
+      });
+
+      expect(result.ambulances).toEqual(ambulances);
+      expect(result.pagination).toEqual({
+        page: 1,
+        limit: 10,
+        total: 25,
+        totalPages: 3
+      });
+    });
+
+    test('should apply filters, pagination and sorting', async () => {
+      const limit = jest.fn().mockResolvedValue([]);
+      const skip = jest.fn().mockReturnValue({ limit });
+      const sort = jest.fn().mockReturnValue({ skip });
+      const populate = jest.fn().mockReturnValue({ sort });
+
+      mockAmbulanceFind.mockReturnValue({ populate });
+      mockAmbulanceCountDocuments.mockResolvedValue(0);
+
+      await ambulanceService.getAllAmbulances({
+        category: 'BLS',
+        status: 'AVAILABLE',
+        hospital: '507f1f77bcf86cd799439011',
+        page: 2,
+        limit: 5,
+        sortBy: 'vehicleNumber',
+        sortOrder: 'asc'
+      });
+
+      expect(mockAmbulanceFind).toHaveBeenCalledWith({
+        isActive: true,
+        category: 'BLS',
+        status: 'AVAILABLE',
+        hospital: '507f1f77bcf86cd799439011'
+      });
+
+      expect(sort).toHaveBeenCalledWith({
+        vehicleNumber: 1
+      });
+
+      expect(skip).toHaveBeenCalledWith(5);
+      expect(limit).toHaveBeenCalledWith(5);
+    });
+  });
+
   describe('getAmbulanceById', () => {
     test('should reject an invalid ambulance ID', async () => {
       await expect(
@@ -244,6 +325,91 @@ describe('Ambulance Service', () => {
         category: 'BLS',
         hospital: '507f1f77bcf86cd799439011'
       });
+    });
+
+   test('should filter ambulances by location without an arbitrary radius', async () => {
+  mockAmbulanceFind.mockResolvedValue([]);
+
+  await ambulanceService.getAvailableAmbulances({
+    longitude: 73.8567,
+    latitude: 18.5204
+  });
+
+  expect(mockAmbulanceFind).toHaveBeenCalledWith({
+    isActive: true,
+    status: AMBULANCE_STATUSES.AVAILABLE,
+    location: {
+      $near: {
+        $geometry: {
+          type: 'Point',
+          coordinates: [73.8567, 18.5204]
+        }
+      }
+    }
+  });
+});
+
+    test('should use custom maximum distance', async () => {
+      mockAmbulanceFind.mockResolvedValue([]);
+
+      await ambulanceService.getAvailableAmbulances({
+        longitude: 73.8567,
+        latitude: 18.5204,
+        maxDistance: 5000
+      });
+
+      expect(mockAmbulanceFind).toHaveBeenCalledWith(
+        expect.objectContaining({
+          location: {
+            $near: {
+              $geometry: {
+                type: 'Point',
+                coordinates: [73.8567, 18.5204]
+              },
+              $maxDistance: 5000
+            }
+          }
+        })
+      );
+    });
+
+    test('should reject only longitude', async () => {
+      await expect(
+        ambulanceService.getAvailableAmbulances({
+          longitude: 73.8567
+        })
+      ).rejects.toMatchObject({
+        statusCode: 400
+      });
+
+      expect(mockAmbulanceFind).not.toHaveBeenCalled();
+    });
+
+    test('should reject invalid coordinates', async () => {
+      await expect(
+        ambulanceService.getAvailableAmbulances({
+          longitude: 181,
+          latitude: 18.5204
+        })
+      ).rejects.toMatchObject({
+        statusCode: 400
+      });
+
+      expect(mockAmbulanceFind).not.toHaveBeenCalled();
+    });
+
+    test('should reject non-positive maxDistance', async () => {
+      await expect(
+        ambulanceService.getAvailableAmbulances({
+          longitude: 73.8567,
+          latitude: 18.5204,
+          maxDistance: 0
+        })
+      ).rejects.toMatchObject({
+        statusCode: 400
+      });
+
+      expect(mockAmbulanceFind).not.toHaveBeenCalled();
     });
   });
 
@@ -353,6 +519,7 @@ describe('Ambulance Service', () => {
       );
     });
   });
+
   describe('updateAmbulanceStatus', () => {
     test('should update ambulance status successfully', async () => {
       const ambulance = {
