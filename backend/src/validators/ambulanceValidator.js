@@ -1,2 +1,57 @@
-// Reserved for ambulance validation chains.
-export default [];
+import { body, checkExact, param, query } from 'express-validator';
+import {
+  AMBULANCE_AVAILABILITY_STATUSES,
+  AMBULANCE_CATEGORIES,
+  AMBULANCE_OPERATIONAL_STATUSES,
+  AMBULANCE_FACILITIES
+} from '../utils/constants.js';
+
+const optionalString = (field, max) => body(field).optional().isString().trim().isLength({ min: 1, max });
+const facilities = (field) => body(field).optional().isArray({ max: AMBULANCE_FACILITIES.length });
+const facilityValues = (field) => body(`${field}.*`).isIn(AMBULANCE_FACILITIES);
+
+export const ambulanceCreateValidator = [
+  body('registrationNumber').isString().trim().matches(/^[A-Za-z0-9 -]{3,32}$/),
+  body('hospitalId').isMongoId(),
+  body('assignedDriver').optional({ nullable: true }).isMongoId(),
+  body('category').isIn(AMBULANCE_CATEGORIES),
+  body('facilities').optional().isArray({ max: AMBULANCE_FACILITIES.length }),
+  facilityValues('facilities'),
+  body('description').optional().isString().trim().isLength({ max: 1000 })
+];
+export const ambulanceCreateExact = checkExact(ambulanceCreateValidator, { locations: ['body'] });
+
+export const ambulanceListValidator = [
+  query('category').optional().isIn(AMBULANCE_CATEGORIES),
+  query('facility').optional().custom((value) => {
+    const values = Array.isArray(value) ? value : [value];
+    return values.every((facility) => AMBULANCE_FACILITIES.includes(facility));
+  }),
+  query('hospitalId').optional().isMongoId(),
+  query('operationalStatus').optional().isIn(AMBULANCE_OPERATIONAL_STATUSES),
+  query('availabilityStatus').optional().isIn(AMBULANCE_AVAILABILITY_STATUSES),
+  query('isActive').optional().isBoolean().toBoolean(),
+  query('page').optional().isInt({ min: 1, max: 100000 }).toInt(),
+  query('limit').optional().isInt({ min: 1, max: 100 }).toInt()
+];
+export const ambulanceListExact = checkExact(ambulanceListValidator, { locations: ['query'] });
+
+export const ambulanceIdValidator = [param('ambulanceId').isMongoId()];
+export const ambulanceIdExact = checkExact(ambulanceIdValidator, { locations: ['params'] });
+
+export const ambulanceUpdateValidator = [
+  body('registrationNumber').optional().isString().trim().matches(/^[A-Za-z0-9 -]{3,32}$/),
+  body('hospitalId').optional().isMongoId(),
+  body('assignedDriver').optional({ nullable: true }).isMongoId(),
+  body('category').optional().isIn(AMBULANCE_CATEGORIES),
+  facilities('facilities'),
+  facilityValues('facilities'),
+  optionalString('description', 1000)
+];
+export const ambulanceUpdateExact = checkExact(ambulanceUpdateValidator, { locations: ['body'] });
+
+export const ambulanceStatusValidator = [body('operationalStatus').isIn(AMBULANCE_OPERATIONAL_STATUSES)];
+export const ambulanceStatusExact = checkExact(ambulanceStatusValidator, { locations: ['body'] });
+export const ambulanceAvailabilityValidator = [body('availabilityStatus').isIn(AMBULANCE_AVAILABILITY_STATUSES)];
+export const ambulanceAvailabilityExact = checkExact(ambulanceAvailabilityValidator, { locations: ['body'] });
+export const ambulanceEmptyBodyExact = checkExact([], { locations: ['body'] });

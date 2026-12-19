@@ -103,7 +103,7 @@ const LoginPage = ({ expectedRole = 'USER' }) => {
       </div>
 
       <header className="auth-topbar">
-        <Link className="brand" to="/login/user" aria-label="MyAmbulance home">
+        <Link className="brand" to="/" aria-label="MyAmbulance home">
           <span className="brand-emblem"><img src={brandEmblem} alt="" /></span>
           <span className="brand-copy"><strong>My<span>Ambulance</span></strong><small>Swift Care. Safer Tomorrow.</small></span>
         </Link>

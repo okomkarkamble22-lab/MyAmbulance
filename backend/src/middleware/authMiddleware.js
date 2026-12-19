@@ -3,7 +3,7 @@ import User from '../models/User.js';
 import environment from '../config/environment.js';
 import ApiError from '../utils/ApiError.js';
 
-const getToken = (request) => {
+export const getToken = (request) => {
   const cookieHeader = request.headers.cookie || '';
   const cookies = Object.fromEntries(cookieHeader.split(';').filter(Boolean).map((part) => {
     const index = part.indexOf('=');
@@ -31,6 +31,18 @@ const authMiddleware = async (request, response, next) => {
     if (error.name === 'TokenExpiredError' || error.name === 'JsonWebTokenError') {
       return next(new ApiError(401, 'Invalid or expired authentication'));
     }
+    return next(error);
+  }
+};
+
+// Public read endpoints use this middleware to recognize ADMIN/HOSPITAL
+// sessions while remaining accessible to anonymous visitors. Invalid supplied
+// credentials are still rejected rather than silently downgraded to public.
+export const optionalAuthMiddleware = async (request, response, next) => {
+  try {
+    if (!getToken(request)) return next();
+    return authMiddleware(request, response, next);
+  } catch (error) {
     return next(error);
   }
 };

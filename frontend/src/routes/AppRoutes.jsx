@@ -5,7 +5,7 @@ import AuthLayout from '../layouts/AuthLayout.jsx';
 import PatientLayout from '../layouts/PatientLayout.jsx';
 import DriverLayout from '../layouts/DriverLayout.jsx';
 import AdminLayout from '../layouts/AdminLayout.jsx';
-import LandingPage from '../pages/public/LandingPage.jsx';
+import Homepage from '../pages/public/Homepage.jsx';
 import LoginPage from '../pages/auth/LoginPage.jsx';
 import PatientDashboardPage from '../pages/patient/PatientDashboardPage.jsx';
 import DriverDashboardPage from '../pages/driver/DriverDashboardPage.jsx';
@@ -24,7 +24,7 @@ import HospitalDashboardPage from '../pages/hospital/HospitalDashboardPage.jsx';
 const AppRoutes = () => (
   <Routes>
     <Route element={<PublicLayout />}>
-      <Route path="/" element={<LandingPage />} />
+      <Route path="/" element={<Homepage />} />
     </Route>
     <Route element={<AuthLayout />}>
       <Route path="/login" element={<Navigate to="/login/user" replace />} />
