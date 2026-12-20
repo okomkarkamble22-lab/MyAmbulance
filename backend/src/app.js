@@ -8,6 +8,7 @@ import authRoutes from './routes/authRoutes.js';
 import userRoutes from './routes/userRoutes.js';
 import hospitalRoutes from './routes/hospitalRoutes.js';
 import ambulanceRoutes from './routes/ambulanceRoutes.js';
+import bookingRoutes from './routes/bookingRoutes.js';
 
 const app = express();
 
@@ -23,6 +24,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/hospitals', hospitalRoutes);
 app.use('/api/ambulances', ambulanceRoutes);
+app.use('/api/bookings', bookingRoutes);
 app.use(notFoundHandler);
 app.use(errorHandler);
 

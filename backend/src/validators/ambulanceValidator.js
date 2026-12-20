@@ -34,6 +34,21 @@ export const ambulanceListValidator = [
   query('page').optional().isInt({ min: 1, max: 100000 }).toInt(),
   query('limit').optional().isInt({ min: 1, max: 100 }).toInt()
 ];
+
+export const ambulanceSearchValidator = [
+  query('latitude').isFloat({ min: -90, max: 90 }).toFloat(),
+  query('longitude').isFloat({ min: -180, max: 180 }).toFloat(),
+  query('radiusKm').optional().isFloat({ min: 1, max: 100 }).toFloat(),
+  query('category').optional().isIn(AMBULANCE_CATEGORIES),
+  query('facility').optional().custom((value) => {
+    const values = Array.isArray(value) ? value : [value];
+    return values.length <= AMBULANCE_FACILITIES.length && values.every((facility) => AMBULANCE_FACILITIES.includes(facility));
+  }),
+  query('hospitalId').optional().isMongoId(),
+  query('page').optional().isInt({ min: 1, max: 100000 }).toInt(),
+  query('limit').optional().isInt({ min: 1, max: 100 }).toInt()
+];
+export const ambulanceSearchExact = checkExact(ambulanceSearchValidator, { locations: ['query'] });
 export const ambulanceListExact = checkExact(ambulanceListValidator, { locations: ['query'] });
 
 export const ambulanceIdValidator = [param('ambulanceId').isMongoId()];

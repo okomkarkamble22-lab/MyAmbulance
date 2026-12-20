@@ -54,6 +54,7 @@ const locationSchema = new mongoose.Schema({
 
 locationSchema.index({ location: '2dsphere' }, { name: 'location_geo' });
 locationSchema.index({ ambulance: 1, recordedAt: -1 }, { name: 'location_ambulance_recent' });
+locationSchema.index({ ambulance: 1, recordedAt: -1, _id: -1 }, { name: 'location_latest_by_ambulance' });
 locationSchema.index({ booking: 1, recordedAt: -1 }, { name: 'location_booking_recent' });
 
 export default mongoose.models.Location || mongoose.model('Location', locationSchema);

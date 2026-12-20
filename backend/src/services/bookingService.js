@@ -1,2 +1,314 @@
-// Reserved for booking-domain operations.
-export default {};
+import mongoose from 'mongoose';
+import Booking from '../models/Booking.js';
+import Ambulance from '../models/Ambulance.js';
+import Hospital from '../models/Hospital.js';
+import Driver from '../models/Driver.js';
+import User, { USER_ROLES } from '../models/User.js';
+import ApiError from '../utils/ApiError.js';
+import {
+  ACTIVE_BOOKING_STATUSES,
+  AMBULANCE_AVAILABILITY_STATUS,
+  AMBULANCE_OPERATIONAL_STATUS,
+  BOOKING_STATUS,
+  BOOKING_STATUS_TRANSITIONS,
+  DRIVER_EMPLOYMENT_STATUS,
+  DRIVER_LICENCE_STATUS,
+  HOSPITAL_APPROVAL_STATUS
+} from '../utils/constants.js';
+
+const sameId = (left, right) => left && right && left.toString() === right.toString();
+const idOf = (value) => value?._id || value;
+const transactionUnavailable = (error) => error?.code === 20
+  || /Transaction numbers are only allowed on a replica set member or mongos|transactions? (?:are )?not supported/i.test(error?.message || '');
+
+export const toBookingResponse = (booking) => ({
+  id: booking._id?.toString?.() || booking._id,
+  bookingReference: booking.bookingReference,
+  ambulanceId: idOf(booking.ambulance)?.toString?.() || idOf(booking.ambulance),
+  driverId: idOf(booking.driver)?.toString?.() || idOf(booking.driver) || null,
+  destinationHospitalId: idOf(booking.destinationHospital)?.toString?.() || idOf(booking.destinationHospital),
+  pickup: booking.pickup,
+  requestedCategory: booking.requestedCategory,
+  requiredFacilities: booking.requiredFacilities || [],
+  status: booking.status,
+  acceptedAt: booking.acceptedAt,
+  rejectedAt: booking.rejectedAt,
+  arrivedAt: booking.arrivedAt,
+  startedAt: booking.startedAt,
+  completedAt: booking.completedAt,
+  cancelledAt: booking.cancelledAt,
+  cancellation: booking.cancellation ? { reason: booking.cancellation.reason, at: booking.cancellation.at } : undefined,
+  createdAt: booking.createdAt,
+  updatedAt: booking.updatedAt
+});
+
+const assertDriverEligible = async (driverId, session) => {
+  if (!driverId) throw new ApiError(409, 'Ambulance has no assigned Driver');
+  const driverQuery = Driver.findById(driverId).select('+user +licenceVerificationStatus');
+  driverQuery.session(session);
+  const driver = await driverQuery;
+  if (!driver || driver.employmentStatus !== DRIVER_EMPLOYMENT_STATUS.ACTIVE
+    || driver.licenceVerificationStatus !== DRIVER_LICENCE_STATUS.VERIFIED) {
+    throw new ApiError(409, 'Assigned Driver is not active with a verified licence');
+  }
+  const userQuery = User.findById(driver.user).select('isActive isVerified');
+  userQuery.session(session);
+  const driverUser = await userQuery;
+  if (!driverUser?.isActive || !driverUser.isVerified) throw new ApiError(409, 'Assigned Driver account is unavailable');
+  return driver._id;
+};
+
+const makeIdempotencyFingerprint = (input) => JSON.stringify({
+  ambulanceId: input.ambulanceId.toString(),
+  destinationHospitalId: input.destinationHospitalId.toString(),
+  pickup: { description: input.pickup.description.trim(), latitude: Number(input.pickup.latitude), longitude: Number(input.pickup.longitude) },
+  requestedCategory: input.requestedCategory,
+  requiredFacilities: [...(input.requiredFacilities || [])].sort()
+});
+
+const loadExistingIdempotent = async (userId, key, fingerprint) => {
+  const existing = await Booking.findOne({ user: userId, idempotencyKey: key }).select('+idempotencyKey');
+  if (!existing) return null;
+  if (makeIdempotencyFingerprint({
+    ambulanceId: idOf(existing.ambulance), destinationHospitalId: idOf(existing.destinationHospital),
+    pickup: { description: existing.pickup.description, latitude: existing.pickup.location.coordinates[1], longitude: existing.pickup.location.coordinates[0] },
+    requestedCategory: existing.requestedCategory, requiredFacilities: existing.requiredFacilities
+  }) !== fingerprint) throw new ApiError(409, 'Idempotency key was already used for a different booking request');
+  return toBookingResponse(existing);
+};
+
+export const createBooking = async (user, input, idempotencyKey) => {
+  if (user?.role !== USER_ROLES.PATIENT) throw new ApiError(403, 'Only PATIENT-role Users may create bookings');
+  const account = await User.findById(user._id).select('isActive isVerified role');
+  if (!account?.isActive || !account.isVerified || account.role !== USER_ROLES.PATIENT) {
+    throw new ApiError(403, 'An active, verified PATIENT User account is required to book');
+  }
+  const fingerprint = makeIdempotencyFingerprint(input);
+  if (idempotencyKey) {
+    const existing = await loadExistingIdempotent(user._id, idempotencyKey, fingerprint);
+    if (existing) return existing;
+  }
+
+  let session;
+  try {
+    session = await mongoose.startSession();
+    let created;
+    await session.withTransaction(async () => {
+      const currentUserQuery = User.findById(user._id).select('isActive isVerified role');
+      currentUserQuery.session(session);
+      const currentUser = await currentUserQuery;
+      if (!currentUser?.isActive || !currentUser.isVerified || currentUser.role !== USER_ROLES.PATIENT) {
+        throw new ApiError(403, 'An active, verified PATIENT User account is required to book');
+      }
+      if (idempotencyKey) {
+        const existing = await Booking.findOne({ user: user._id, idempotencyKey }).select('+idempotencyKey').session(session);
+        if (existing) {
+          if (makeIdempotencyFingerprint({
+            ambulanceId: idOf(existing.ambulance), destinationHospitalId: idOf(existing.destinationHospital),
+            pickup: { description: existing.pickup.description, latitude: existing.pickup.location.coordinates[1], longitude: existing.pickup.location.coordinates[0] },
+            requestedCategory: existing.requestedCategory, requiredFacilities: existing.requiredFacilities
+          }) !== fingerprint) throw new ApiError(409, 'Idempotency key was already used for a different booking request');
+          created = existing;
+          return;
+        }
+      }
+
+      const ambulanceQuery = Ambulance.findById(input.ambulanceId);
+      ambulanceQuery.session(session);
+      const ambulance = await ambulanceQuery;
+      if (!ambulance) throw new ApiError(404, 'Ambulance not found');
+      if (!ambulance.isActive || ambulance.operationalStatus !== AMBULANCE_OPERATIONAL_STATUS.READY
+        || ambulance.availabilityStatus !== AMBULANCE_AVAILABILITY_STATUS.AVAILABLE) {
+        throw new ApiError(409, 'Ambulance is not currently available for booking');
+      }
+      if (ambulance.category !== input.requestedCategory) throw new ApiError(409, 'Ambulance category does not match the request');
+      if (!(input.requiredFacilities || []).every((facility) => ambulance.facilities.includes(facility))) {
+        throw new ApiError(409, 'Ambulance does not have all requested facilities');
+      }
+
+      const hospitalQuery = Hospital.findById(ambulance.hospital);
+      hospitalQuery.session(session);
+      const operatorHospital = await hospitalQuery;
+      if (!operatorHospital?.isActive || operatorHospital.approvalStatus !== HOSPITAL_APPROVAL_STATUS.APPROVED) {
+        throw new ApiError(409, 'Ambulance operator Hospital is not active and approved');
+      }
+      const destinationQuery = Hospital.findById(input.destinationHospitalId);
+      destinationQuery.session(session);
+      const destination = await destinationQuery;
+      if (!destination?.isActive || destination.approvalStatus !== HOSPITAL_APPROVAL_STATUS.APPROVED) {
+        throw new ApiError(409, 'Destination Hospital is not active and approved');
+      }
+      const driverId = await assertDriverEligible(ambulance.assignedDriver, session);
+
+      const reserved = await Ambulance.findOneAndUpdate({
+        _id: ambulance._id,
+        isActive: true,
+        operationalStatus: AMBULANCE_OPERATIONAL_STATUS.READY,
+        availabilityStatus: AMBULANCE_AVAILABILITY_STATUS.AVAILABLE
+      }, { $set: { availabilityStatus: AMBULANCE_AVAILABILITY_STATUS.RESERVED } }, { new: true, session, runValidators: true });
+      if (!reserved) throw new ApiError(409, 'Ambulance was reserved by another booking request');
+
+      const [booking] = await Booking.create([{
+        user: user._id,
+        ambulance: ambulance._id,
+        driver: driverId,
+        destinationHospital: destination._id,
+        pickup: {
+          description: input.pickup.description,
+          location: { type: 'Point', coordinates: [Number(input.pickup.longitude), Number(input.pickup.latitude)] }
+        },
+        requestedCategory: input.requestedCategory,
+        requiredFacilities: input.requiredFacilities || [],
+        ...(idempotencyKey ? { idempotencyKey } : {})
+      }], { session });
+      created = booking;
+    });
+    return toBookingResponse(created);
+  } catch (error) {
+    if (error?.code === 11000) {
+      if (idempotencyKey && (error.keyPattern?.idempotencyKey || error.message?.includes('booking_idempotency_unique'))) {
+        const existing = await loadExistingIdempotent(user._id, idempotencyKey, fingerprint);
+        if (existing) return existing;
+      }
+      throw new ApiError(409, 'Ambulance already has an active booking');
+    }
+    if (transactionUnavailable(error)) {
+      throw new ApiError(503, 'Booking creation requires MongoDB transaction support; configure a replica set or sharded cluster');
+    }
+    throw error;
+  } finally {
+    if (session) await session.endSession();
+  }
+};
+
+const bookingCriteriaFor = async (user) => {
+  if (user.role === USER_ROLES.ADMIN) return {};
+  if (user.role === USER_ROLES.PATIENT) return { user: user._id };
+  if (user.role === USER_ROLES.DRIVER) {
+    const driver = await Driver.findOne({ user: user._id });
+    return { driver: driver?._id || new mongoose.Types.ObjectId('000000000000000000000000') };
+  }
+  if (user.role === USER_ROLES.HOSPITAL) {
+    const hospitalIds = await Hospital.distinct('_id', { ownerUser: user._id });
+    const ambulanceIds = await Ambulance.distinct('_id', { hospital: { $in: hospitalIds } });
+    return { $or: [{ ambulance: { $in: ambulanceIds } }, { destinationHospital: { $in: hospitalIds } }] };
+  }
+  throw new ApiError(403, 'Insufficient permissions');
+};
+
+export const listBookings = async (user, options = {}) => {
+  const page = Number(options.page || 1);
+  const limit = Number(options.limit || 20);
+  const criteria = await bookingCriteriaFor(user);
+  const [bookings, total] = await Promise.all([
+    Booking.find(criteria).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit),
+    Booking.countDocuments(criteria)
+  ]);
+  return { items: bookings.map(toBookingResponse), page, limit, total };
+};
+
+const assertBookingAccess = async (booking, user) => {
+  if (user.role === USER_ROLES.ADMIN) return;
+  if (user.role === USER_ROLES.PATIENT && sameId(booking.user, user._id)) return;
+  if (user.role === USER_ROLES.DRIVER) {
+    const driver = await Driver.findOne({ user: user._id });
+    if (driver && sameId(booking.driver, driver._id)) return;
+  }
+  if (user.role === USER_ROLES.HOSPITAL) {
+    const ambulance = await Ambulance.findById(booking.ambulance);
+    const hospital = ambulance && await Hospital.findById(ambulance.hospital).select('+ownerUser');
+    if (hospital && sameId(hospital.ownerUser, user._id)) return;
+    const destination = await Hospital.findById(booking.destinationHospital).select('+ownerUser');
+    if (destination && sameId(destination.ownerUser, user._id)) return;
+  }
+  throw new ApiError(404, 'Booking not found');
+};
+
+export const getBooking = async (bookingId, user) => {
+  const booking = await Booking.findById(bookingId);
+  if (!booking) throw new ApiError(404, 'Booking not found');
+  await assertBookingAccess(booking, user);
+  return toBookingResponse(booking);
+};
+
+const timestampFor = {
+  [BOOKING_STATUS.ACCEPTED]: 'acceptedAt',
+  [BOOKING_STATUS.REJECTED]: 'rejectedAt',
+  [BOOKING_STATUS.ARRIVED]: 'arrivedAt',
+  [BOOKING_STATUS.IN_PROGRESS]: 'startedAt',
+  [BOOKING_STATUS.COMPLETED]: 'completedAt',
+  [BOOKING_STATUS.CANCELLED]: 'cancelledAt'
+};
+
+const releaseAmbulance = async (booking, session) => {
+  const ambulanceQuery = Ambulance.findById(booking.ambulance);
+  ambulanceQuery.session(session);
+  const ambulance = await ambulanceQuery;
+  const hospital = ambulance && await Hospital.findById(ambulance.hospital).session(session);
+  const canReturnAvailable = ambulance?.isActive && ambulance.operationalStatus === AMBULANCE_OPERATIONAL_STATUS.READY
+    && hospital?.isActive && hospital.approvalStatus === HOSPITAL_APPROVAL_STATUS.APPROVED;
+  let driverEligible = false;
+  if (canReturnAvailable && ambulance.assignedDriver) {
+    try {
+      await assertDriverEligible(ambulance.assignedDriver, session);
+      driverEligible = true;
+    } catch {
+      driverEligible = false;
+    }
+  }
+  if (ambulance) {
+    await Ambulance.updateOne({ _id: ambulance._id }, { $set: {
+      availabilityStatus: canReturnAvailable && driverEligible ? AMBULANCE_AVAILABILITY_STATUS.AVAILABLE : AMBULANCE_AVAILABILITY_STATUS.UNAVAILABLE
+    } }, { session, runValidators: true });
+  }
+};
+
+export const transitionBooking = async (bookingId, user, nextStatus, cancellationReason) => {
+  let session;
+  try {
+    session = await mongoose.startSession();
+    let changed;
+    await session.withTransaction(async () => {
+      const booking = await Booking.findById(bookingId).session(session);
+      if (!booking) throw new ApiError(404, 'Booking not found');
+      await assertBookingAccess(booking, user);
+      const allowed = BOOKING_STATUS_TRANSITIONS[booking.status] || [];
+      if (!allowed.includes(nextStatus)) throw new ApiError(409, `Booking cannot transition from ${booking.status} to ${nextStatus}`);
+
+      if (user.role === USER_ROLES.PATIENT && (nextStatus !== BOOKING_STATUS.CANCELLED || !sameId(booking.user, user._id))) {
+        throw new ApiError(403, 'Users may only cancel their own bookings');
+      }
+      if (user.role === USER_ROLES.DRIVER) {
+        if (![BOOKING_STATUS.ACCEPTED, BOOKING_STATUS.ARRIVED, BOOKING_STATUS.IN_PROGRESS, BOOKING_STATUS.COMPLETED].includes(nextStatus)) {
+          throw new ApiError(403, 'Driver is not permitted to perform this booking transition');
+        }
+      }
+      if (user.role === USER_ROLES.HOSPITAL && nextStatus !== BOOKING_STATUS.REJECTED) {
+        throw new ApiError(403, 'Hospital Users may only reject pending bookings');
+      }
+      if (user.role !== USER_ROLES.ADMIN && user.role !== USER_ROLES.PATIENT && user.role !== USER_ROLES.DRIVER && user.role !== USER_ROLES.HOSPITAL) {
+        throw new ApiError(403, 'Insufficient permissions');
+      }
+      if (user.role === USER_ROLES.PATIENT && nextStatus === BOOKING_STATUS.CANCELLED && booking.status === BOOKING_STATUS.IN_PROGRESS) {
+        throw new ApiError(409, 'A booking cannot be cancelled after it has started');
+      }
+
+      booking.status = nextStatus;
+      if (timestampFor[nextStatus]) booking[timestampFor[nextStatus]] = new Date();
+      if (nextStatus === BOOKING_STATUS.CANCELLED) {
+        booking.cancellation = { by: user._id, reason: cancellationReason, at: new Date() };
+      }
+      await booking.save({ session });
+      if (![...ACTIVE_BOOKING_STATUSES].includes(nextStatus)) await releaseAmbulance(booking, session);
+      changed = booking;
+    });
+    return toBookingResponse(changed);
+  } catch (error) {
+    if (transactionUnavailable(error)) throw new ApiError(503, 'Booking lifecycle updates require MongoDB transaction support; configure a replica set or sharded cluster');
+    throw error;
+  } finally {
+    if (session) await session.endSession();
+  }
+};
+
+export default { createBooking, listBookings, getBooking, transitionBooking };

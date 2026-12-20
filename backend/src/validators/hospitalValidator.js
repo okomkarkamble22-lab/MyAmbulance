@@ -27,6 +27,8 @@ export const hospitalCreateExact = checkExact(hospitalCreateValidator, { locatio
 export const hospitalListValidator = [
   query('name').optional().isString().trim().isLength({ min: 1, max: 160 }),
   query('city').optional().isString().trim().isLength({ min: 1, max: 100 }),
+  query('latitude').optional().isFloat({ min: -90, max: 90 }).toFloat().bail().custom((_, { req }) => req.query.longitude !== undefined),
+  query('longitude').optional().isFloat({ min: -180, max: 180 }).toFloat().bail().custom((_, { req }) => req.query.latitude !== undefined),
   query('approvalStatus').optional().isIn(HOSPITAL_APPROVAL_STATUSES),
   query('isActive').optional().isBoolean().toBoolean(),
   query('page').optional().isInt({ min: 1, max: 100000 }).toInt(),

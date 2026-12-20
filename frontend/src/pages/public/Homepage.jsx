@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import api from '../../services/api.js';
 import { Activity, Ambulance, ArrowRight, BadgeCheck, BriefcaseMedical, HeartPulse, MapPin, Menu, Navigation, Phone, Search, ShieldCheck, Stethoscope, Users, Wind, X, Zap } from 'lucide-react';
 import ambulanceImage from '../../assets/login/page-ambulance.png';
 import brandEmblem from '../../assets/login/brand-emblem.png';
@@ -9,7 +10,7 @@ const ambulanceTypes = [
   { code: 'BLS', name: 'Basic Life Support', description: 'Safe transport with essential first aid and oxygen support.', icon: ShieldCheck },
   { code: 'ALS', name: 'Advanced Life Support', description: 'Advanced monitoring and critical care during transit.', icon: HeartPulse },
   { code: 'ICU', name: 'ICU Ambulance', description: 'Mobile intensive care for critically ill patients.', icon: Activity },
-  { code: 'NICU', name: 'Neonatal Ambulance', description: 'Specialized transport built for newborns and infants.', icon: Stethoscope }
+  { code: 'NEONATAL', name: 'Neonatal Ambulance', description: 'Specialized transport built for newborns and infants.', icon: Stethoscope }
 ];
 const steps = [
   { title: 'Enter Location', description: 'Tell us where help is needed.', icon: MapPin },
@@ -18,13 +19,13 @@ const steps = [
   { title: 'Track Ambulance', description: 'Follow your driver in real time.', icon: Navigation }
 ];
 const facilities = [
-  { title: 'Oxygen Supply', description: 'Continuous oxygen when it matters.', icon: Wind },
-  { title: 'Ventilator Support', description: 'Advanced respiratory assistance.', icon: Activity },
-  { title: 'Cardiac Monitor', description: 'Real-time heart monitoring.', icon: HeartPulse },
-  { title: 'First Aid Equipment', description: 'Complete emergency care kit.', icon: BriefcaseMedical },
-  { title: 'Stretcher', description: 'Safe and comfortable transfer.', icon: Users },
-  { title: 'Suction Machine', description: 'Clear airway support equipment.', icon: Zap },
-  { title: 'Emergency Medicines', description: 'Essential lifesaving medicines.', icon: Stethoscope }
+  { code: 'OXYGEN', title: 'Oxygen Supply', description: 'Continuous oxygen when it matters.', icon: Wind },
+  { code: 'VENTILATOR', title: 'Ventilator Support', description: 'Advanced respiratory assistance.', icon: Activity },
+  { code: 'CARDIAC_MONITOR', title: 'Cardiac Monitor', description: 'Real-time heart monitoring.', icon: HeartPulse },
+  { code: 'FIRST_AID', title: 'First Aid Equipment', description: 'Complete emergency care kit.', icon: BriefcaseMedical },
+  { code: 'STRETCHER', title: 'Stretcher', description: 'Safe and comfortable transfer.', icon: Users },
+  { code: 'DEFIBRILLATOR', title: 'Defibrillator', description: 'Cardiac emergency support.', icon: Zap },
+  { code: 'WHEELCHAIR', title: 'Wheelchair', description: 'Mobility support for transfer.', icon: Stethoscope }
 ];
 
 const SectionHeading = ({ eyebrow, title, description }) => <header className="hp-section-heading">
@@ -34,12 +35,49 @@ const SectionHeading = ({ eyebrow, title, description }) => <header className="h
 const Homepage = () => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeSection, setActiveSection] = useState('home');
-  const [form, setForm] = useState({ pickup: '', hospital: '', type: 'Basic Life Support' });
+  const [form, setForm] = useState({ pickup: '', hospital: '', type: 'BLS' });
+  const [pickupCoordinates, setPickupCoordinates] = useState(null);
+  const [hospitalSearch, setHospitalSearch] = useState('');
+  const [hospitals, setHospitals] = useState([]);
+  const [hospitalState, setHospitalState] = useState('loading');
+  const [searchState, setSearchState] = useState('idle');
+  const [ambulances, setAmbulances] = useState([]);
   const [selectedFacilities, setSelectedFacilities] = useState([]);
   const [bookingMessage, setBookingMessage] = useState('');
-  const submitBooking = (event) => {
+  useEffect(() => {
+    let active = true;
+    setHospitalState('loading');
+    api.get('/hospitals', { params: { name: hospitalSearch || undefined, limit: 30 } })
+      .then(({ data }) => { if (active) { setHospitals(data.data.items); setHospitalState('ready'); } })
+      .catch(() => { if (active) setHospitalState('error'); });
+    return () => { active = false; };
+  }, [hospitalSearch]);
+
+  const requestPickupLocation = () => {
+    setBookingMessage('');
+    if (!navigator.geolocation) { setBookingMessage('Location permission is unavailable in this browser.'); return; }
+    navigator.geolocation.getCurrentPosition(({ coords }) => {
+      setPickupCoordinates({ latitude: coords.latitude, longitude: coords.longitude });
+      setForm((current) => ({ ...current, pickup: `${coords.latitude.toFixed(5)}, ${coords.longitude.toFixed(5)}` }));
+    }, () => setBookingMessage('Location access was denied or unavailable. Allow location access and try again.'), { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+  };
+
+  const submitBooking = async (event) => {
     event.preventDefault();
-    setBookingMessage('Ambulance search is unavailable because this project has no ambulance search API yet. Your details have not been submitted.');
+    if (!pickupCoordinates) { setBookingMessage('Use “Use my location” to provide pickup coordinates before searching.'); return; }
+    setSearchState('loading');
+    try {
+      const { data } = await api.get('/ambulances/search', { params: {
+        latitude: pickupCoordinates.latitude, longitude: pickupCoordinates.longitude,
+        category: form.type, facility: selectedFacilities, hospitalId: form.hospital || undefined
+      } });
+      setAmbulances(data.data.items);
+      setSearchState(data.data.items.length ? 'results' : 'empty');
+      setBookingMessage('Search results only. No booking has been created.');
+    } catch {
+      setSearchState('error');
+      setBookingMessage('Ambulance search failed. Please try again.');
+    }
   };
   const closeMenu = () => setMenuOpen(false);
 
@@ -92,27 +130,28 @@ const Homepage = () => {
         </div>
         <div className="hp-container hp-booking-wrap" id="booking"><div className="hp-booking-tab"><Ambulance size={19} />Book Your Ambulance</div>
           <form className="hp-booking" onSubmit={submitBooking}>
-            <label><span><MapPin />Pickup Location</span><input required value={form.pickup} onChange={(event) => setForm({ ...form, pickup: event.target.value })} placeholder="Enter location..." autoComplete="street-address" /></label>
-            <label><span><BriefcaseMedical />Destination Hospital</span><select required disabled value={form.hospital} onChange={(event) => setForm({ ...form, hospital: event.target.value })}><option value="" disabled>Hospital directory unavailable</option></select></label>
-            <label><span><Ambulance />Ambulance Type</span><select value={form.type} onChange={(event) => setForm({ ...form, type: event.target.value })}>{ambulanceTypes.map((type) => <option key={type.code}>{type.name}</option>)}</select></label>
+            <label><span><MapPin />Pickup Location</span><input readOnly value={form.pickup} placeholder="Use your location to search" /><button type="button" className="hp-button hp-button-outline" onClick={requestPickupLocation}>Use my location</button></label>
+            <label><span><BriefcaseMedical />Destination Hospital</span><select value={form.hospital} onChange={(event) => setForm({ ...form, hospital: event.target.value })}><option value="">Any hospital</option>{hospitals.map((hospital) => <option key={hospital.id} value={hospital.id}>{hospital.name} · {hospital.city}</option>)}</select></label>
+            <label><span><Ambulance />Ambulance Type</span><select value={form.type} onChange={(event) => setForm({ ...form, type: event.target.value })}>{ambulanceTypes.map((type) => <option value={type.code} key={type.code}>{type.name}</option>)}</select></label>
             <div className="hp-selected-criteria"><span>Medical facility preferences</span>{selectedFacilities.length ? <div>{selectedFacilities.map((item) => <button key={item} type="button" onClick={() => toggleFacility(item)} aria-label={`Remove ${item} preference`}>{item} <X size={14} /></button>)}<button type="button" onClick={() => setSelectedFacilities([])}>Clear all</button></div> : <small>Select any facilities below to add preferences.</small>}<small>Preferences stay on this page; no search API is connected.</small></div>
             <button className="hp-button hp-button-primary hp-find-button" type="submit">Search Ambulances <ArrowRight size={19} /></button>
             {bookingMessage && <p className="hp-form-feedback" role="status">{bookingMessage}</p>}
+            {searchState === 'loading' && <p className="hp-form-feedback" role="status">Searching nearby ambulances…</p>}
           </form>
         </div>
       </section>
 
-      <section className="hp-section hp-types" id="ambulance-types"><div className="hp-container"><SectionHeading eyebrow="Ambulance Types" title="Choose the Right Ambulance" description="Choose a page preset to fill the trip form. The backend has no ambulance catalog yet, so these categories are not verified against its data." /><div className="hp-type-grid">{ambulanceTypes.map(({ code, name, description, icon: Icon }) => <article className="hp-type-card" key={code}><div className="hp-type-art"><span>{code}</span><Ambulance /><i><Icon /></i></div><div className="hp-type-content"><h3>{name} <small>{code}</small></h3><p>{description}</p><button type="button" onClick={() => selectType(name)} className="hp-button hp-button-outline">Use this type <ArrowRight size={17} /></button></div></article>)}</div></div></section>
+      <section className="hp-section hp-types" id="ambulance-types"><div className="hp-container"><SectionHeading eyebrow="Ambulance Types" title="Choose the Right Ambulance" description="Choose a supported ambulance category to filter nearby search results." /><div className="hp-type-grid">{ambulanceTypes.map(({ code, name, description, icon: Icon }) => <article className="hp-type-card" key={code}><div className="hp-type-art"><span>{code}</span><Ambulance /><i><Icon /></i></div><div className="hp-type-content"><h3>{name} <small>{code}</small></h3><p>{description}</p><button type="button" onClick={() => selectType(code)} className="hp-button hp-button-outline">Use this type <ArrowRight size={17} /></button></div></article>)}</div></div></section>
 
       <section className="hp-section hp-how" id="how-it-works"><div className="hp-container"><SectionHeading eyebrow="How It Works" title="Emergency Assistance Made Simple" description="Four quick steps connect you with trusted medical transport."/><div className="hp-steps">{steps.map(({ title, description, icon: Icon }, index) => <article className="hp-step" key={title}><div className="hp-step-icon"><Icon /><b>{String(index + 1).padStart(2, '0')}</b></div>{index < steps.length - 1 && <ArrowRight className="hp-step-arrow" />}<h3>{title}</h3><p>{description}</p></article>)}</div></div></section>
 
-      <section className="hp-section hp-fleet" id="fleet"><div className="hp-container"><SectionHeading eyebrow="Nearby Fleet" title="Find Ambulances Near You" description="Fleet availability and live locations will appear here when the ambulance service is connected."/><div className="hp-fleet-panel"><div className="hp-map-unavailable"><Navigation /><h3>Live location map unavailable</h3><p>No ambulance location service is connected.</p></div><div className="hp-fleet-list"><div className="hp-empty-fleet"><Ambulance /><h3>Fleet data unavailable</h3><p>The backend does not currently provide public ambulance availability.</p><a className="hp-button hp-button-outline" href="#booking">Enter trip details <ArrowRight size={17} /></a></div></div></div><a className="hp-button hp-button-outline hp-view-all" href="#booking">Enter trip details <ArrowRight size={18} /></a></div></section>
+      <section className="hp-section hp-fleet" id="fleet"><div className="hp-container"><SectionHeading eyebrow="Nearby Fleet" title="Find Ambulances Near You" description="Search results use recent recorded locations. Search does not create a booking."/><div className="hp-fleet-panel"><div className="hp-map-unavailable"><Navigation /><h3>Location based search</h3><p>Ambulances without a recent location are not shown as nearby.</p></div><div className="hp-fleet-list">{searchState === 'loading' ? <p role="status">Searching nearby ambulances…</p> : searchState === 'error' ? <p role="alert">Search failed. Please retry from the trip form.</p> : searchState === 'empty' ? <p role="status">No nearby ambulances match these criteria.</p> : ambulances.length ? <div className="hp-search-results">{ambulances.map((ambulance) => <article key={ambulance.id}><h3>{ambulance.category} Ambulance <small>{ambulance.distanceKm} km away</small></h3><p>{ambulance.facilities.join(', ') || 'Standard facilities'}</p><p>{ambulance.hospital?.name} · {ambulance.hospital?.city}</p><small>Location recorded {new Date(ambulance.location.recordedAt).toLocaleTimeString()}</small></article>)}</div> : <p className="hp-empty-fleet">Run a search to see available nearby ambulances.</p>}</div></div></div></section>
 
-      <section className="hp-section hp-facilities"><div className="hp-container"><SectionHeading eyebrow="Medical Facilities" title="Medical Support When It Matters Most" description="These are local preferences only. The ambulance schema is not implemented, so supported equipment options are not yet known."/><div className="hp-facility-grid">{facilities.map(({ title, description, icon: Icon }) => <button type="button" aria-pressed={selectedFacilities.includes(title)} className={`hp-facility-card${selectedFacilities.includes(title) ? ' is-selected' : ''}`} onClick={() => toggleFacility(title)} key={title}><span><Icon /></span><h3>{title}</h3><p>{description}</p></button>)}</div></div></section>
+      <section className="hp-section hp-facilities"><div className="hp-container"><SectionHeading eyebrow="Medical Facilities" title="Medical Support When It Matters Most" description="Select supported equipment to filter nearby ambulance results."/><div className="hp-facility-grid">{facilities.map(({ code, title, description, icon: Icon }) => <button type="button" aria-pressed={selectedFacilities.includes(code)} className={`hp-facility-card${selectedFacilities.includes(code) ? ' is-selected' : ''}`} onClick={() => toggleFacility(code)} key={code}><span><Icon /></span><h3>{title}</h3><p>{description}</p></button>)}</div></div></section>
 
       <section className="hp-section hp-team" id="about"><div className="hp-container hp-team-layout"><div className="hp-team-copy"><p className="hp-eyebrow">Our Care Team</p><h2>Trained Professionals.<br/><em>Better Patient Care.</em></h2><p>Care team profiles will be shown here when a public, privacy-safe directory is available.</p></div><div className="hp-team-cards hp-data-note"><Stethoscope /><p>No public care-team directory is connected.</p></div></div></section>
 
-      <section className="hp-section hp-hospitals" id="hospitals"><div className="hp-container"><div className="hp-hospital-heading"><div><p className="hp-eyebrow">Hospital Network</p><h2>Hospital Directory</h2><p>Hospital details will appear when the backend directory is available.</p></div><label className="hp-hospital-search"><Search /><input disabled value="" placeholder="Directory unavailable" aria-label="Hospital search unavailable" /></label></div><div className="hp-hospital-layout"><div className="hp-hospital-results"><p className="hp-no-data">No public hospital listing API is connected.</p></div><aside className="hp-why"><p className="hp-eyebrow">Service status</p><h3>Online booking is not connected</h3><p className="hp-no-data">The current backend does not provide public hospital, ambulance search, or booking endpoints.</p><div className="hp-why-image"><img src={ambulanceImage} alt="Ambulance outside a hospital"/><b>Service information</b></div></aside></div></div></section>
+      <section className="hp-section hp-hospitals" id="hospitals"><div className="hp-container"><div className="hp-hospital-heading"><div><p className="hp-eyebrow">Hospital Network</p><h2>Hospital Directory</h2><p>Approved, active hospitals available in the public directory.</p></div><label className="hp-hospital-search"><Search /><input value={hospitalSearch} onChange={(event) => setHospitalSearch(event.target.value)} placeholder="Search hospitals" aria-label="Search hospitals" /></label></div><div className="hp-hospital-layout"><div className="hp-hospital-results">{hospitalState === 'loading' ? <p role="status">Loading hospitals…</p> : hospitalState === 'error' ? <p role="alert">Hospital directory could not be loaded.</p> : hospitals.length ? hospitals.map((hospital) => <article className="hp-hospital-card" key={hospital.id}><i/><h3>{hospital.name}</h3><p>{hospital.address}</p><p>{hospital.city}, {hospital.state} {hospital.postalCode}</p><a href={`tel:${hospital.contactPhone}`}>{hospital.contactPhone}</a><button type="button" className="hp-button hp-button-outline" onClick={() => setForm((current) => ({ ...current, hospital: hospital.id }))}>{form.hospital === hospital.id ? 'Selected' : 'Select hospital'}</button></article>) : <p className="hp-no-data">No hospitals match this search.</p>}</div><aside className="hp-why"><p className="hp-eyebrow">Service status</p><h3>Search before booking</h3><p className="hp-no-data">Nearby results show available inventory with a recent recorded location. Booking is not connected on this page.</p><div className="hp-why-image"><img src={ambulanceImage} alt="Ambulance outside a hospital"/><b>Service information</b></div></aside></div></div></section>
 
       <section className="hp-emergency-cta" id="contact"><div className="hp-container hp-cta-inner"><div><p className="hp-eyebrow">Booking service status</p><h2>Need an ambulance?</h2><p>The online booking backend is not connected yet.</p></div><HeartPulse className="hp-cta-heart"/><div className="hp-cta-actions"><a className="hp-button hp-button-primary" href="#booking">Enter trip details</a><a className="hp-button hp-button-outline" href="#hospitals">Hospital directory status <ArrowRight size={18}/></a></div><img src={ambulanceImage} alt="Ambulance outside a medical facility"/></div></section>
     </main>

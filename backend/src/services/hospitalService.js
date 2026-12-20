@@ -55,6 +55,9 @@ export const registerHospital = async (user, input) => {
   if (!ownerUser) throw new ApiError(400, 'ownerUser is required for ADMIN registration');
   const ownerExists = await User.exists({ _id: ownerUser, role: USER_ROLES.HOSPITAL });
   if (!ownerExists) throw new ApiError(400, 'ownerUser must reference an existing HOSPITAL User');
+  if (await Hospital.exists({ ownerUser })) {
+    throw new ApiError(409, 'This HOSPITAL User already owns a Hospital');
+  }
 
   const hospital = new Hospital({
     name: input.name,
@@ -98,6 +101,27 @@ export const listHospitals = async (user, filters) => {
   } else {
     criteria.approvalStatus = HOSPITAL_APPROVAL_STATUS.APPROVED;
     criteria.isActive = true;
+  }
+
+  if (filters.latitude !== undefined && filters.longitude !== undefined) {
+    const latitudeRadians = filters.latitude * Math.PI / 180;
+    const longitudeRadians = filters.longitude * Math.PI / 180;
+    const pipeline = [
+      { $match: criteria },
+      { $addFields: { distanceKm: { $multiply: [6371, { $acos: { $max: [-1, { $min: [1, { $add: [
+        { $multiply: [{ $sin: latitudeRadians }, { $sin: { $multiply: ['$latitude', Math.PI / 180] } }] },
+        { $multiply: [{ $cos: latitudeRadians }, { $cos: { $multiply: ['$latitude', Math.PI / 180] } }, { $cos: { $subtract: [{ $multiply: ['$longitude', Math.PI / 180] }, longitudeRadians] } }] }
+      ] }] }] } }] } } },
+      { $sort: { distanceKm: 1, _id: 1 } },
+      { $facet: { items: [{ $skip: (page - 1) * limit }, { $limit: limit }], count: [{ $count: 'total' }] } }
+    ];
+    const [result] = await Hospital.aggregate(pipeline);
+    return {
+      items: (result?.items || []).map((hospital) => ({ ...toHospitalResponse(hospital, admin || hospitalUser), distanceKm: Math.round(hospital.distanceKm * 10) / 10 })),
+      page,
+      limit,
+      total: result?.count?.[0]?.total || 0
+    };
   }
 
   const [items, total] = await Promise.all([

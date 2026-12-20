@@ -11,6 +11,14 @@ export const listAmbulances = async (request, response) => {
   return response.json(new ApiResponse(result, 'Ambulances retrieved'));
 };
 
+export const searchNearbyAmbulances = async (request, response) => {
+  const result = await ambulanceService.searchNearbyAmbulances({
+    ...request.query,
+    radiusKm: request.query.radiusKm || 25
+  });
+  return response.json(new ApiResponse(result, 'Nearby ambulances retrieved'));
+};
+
 export const getAmbulance = async (request, response) => {
   const ambulance = await ambulanceService.getAmbulance(request.params.ambulanceId, request.user);
   return response.json(new ApiResponse({ ambulance }, 'Ambulance retrieved'));
@@ -39,6 +47,7 @@ export const deactivateAmbulance = async (request, response) => {
 export default {
   createAmbulance,
   listAmbulances,
+  searchNearbyAmbulances,
   getAmbulance,
   updateAmbulance,
   updateOperationalStatus,

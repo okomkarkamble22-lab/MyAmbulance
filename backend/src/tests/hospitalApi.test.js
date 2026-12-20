@@ -27,6 +27,7 @@ describe('Hospital management service', () => {
 
   test('HOSPITAL User registers under their authenticated User and remains pending', async () => {
     jest.spyOn(User, 'exists').mockResolvedValue({ _id: ownerId });
+    jest.spyOn(Hospital, 'exists').mockResolvedValue(null);
     jest.spyOn(Hospital.prototype, 'save').mockImplementation(async function save() { return this; });
     const user = { _id: ownerId, role: USER_ROLES.HOSPITAL };
 
@@ -48,6 +49,17 @@ describe('Hospital management service', () => {
     jest.spyOn(User, 'exists').mockResolvedValue(null);
     await expect(hospitalService.registerHospital({ role: USER_ROLES.ADMIN }, { ...hospitalInput, ownerUser: otherOwnerId }))
       .rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  test('an owner cannot register a second Hospital', async () => {
+    jest.spyOn(User, 'exists').mockResolvedValue({ _id: ownerId });
+    jest.spyOn(Hospital, 'exists').mockResolvedValue({ _id: hospitalId });
+    const save = jest.spyOn(Hospital.prototype, 'save');
+
+    await expect(hospitalService.registerHospital(
+      { _id: ownerId, role: USER_ROLES.HOSPITAL }, hospitalInput
+    )).rejects.toMatchObject({ statusCode: 409 });
+    expect(save).not.toHaveBeenCalled();
   });
 
   test('public listing forces active and approved visibility and returns no owner account fields', async () => {
@@ -72,6 +84,19 @@ describe('Hospital management service', () => {
   test('public users cannot request private approval or active filters', async () => {
     await expect(hospitalService.listHospitals(null, { approvalStatus: 'PENDING' }))
       .rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  test('public coordinate search sorts by calculated distance and paginates in MongoDB', async () => {
+    const aggregate = jest.spyOn(Hospital, 'aggregate').mockResolvedValue([{
+      items: [{ ...hospitalDocument({ approvalStatus: 'APPROVED' }).toObject(), distanceKm: 2.6 }], count: [{ total: 1 }]
+    }]);
+    const result = await hospitalService.listHospitals(null, { latitude: 18.5, longitude: 73.8, page: 2, limit: 5 });
+    const pipeline = aggregate.mock.calls[0][0];
+    expect(pipeline[0].$match).toMatchObject({ approvalStatus: 'APPROVED', isActive: true });
+    expect(pipeline.some((stage) => stage.$sort?.distanceKm === 1)).toBe(true);
+    expect(pipeline.at(-1).$facet.items).toEqual([{ $skip: 5 }, { $limit: 5 }]);
+    expect(result.items[0]).toMatchObject({ distanceKm: 2.6 });
+    expect(result.items[0]).not.toHaveProperty('ownerUser');
   });
 
   test('public detail hides inactive or unapproved Hospitals while owners retain access', async () => {

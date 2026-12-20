@@ -50,5 +50,8 @@ hospitalSchema.index(
 );
 hospitalSchema.index({ approvalStatus: 1, isActive: 1, city: 1 }, { name: 'hospital_public_search' });
 hospitalSchema.index({ name: 1, city: 1 }, { collation: { locale: 'en', strength: 2 }, name: 'hospital_name_city_search' });
+// The ownership policy permits one Hospital per HOSPITAL account. This index
+// also closes the race between concurrent registration requests.
+hospitalSchema.index({ ownerUser: 1 }, { unique: true, name: 'hospital_owner_unique' });
 
 export default mongoose.models.Hospital || mongoose.model('Hospital', hospitalSchema);

@@ -126,6 +126,28 @@ describe('Ambulance management service', () => {
     await expect(ambulanceService.listAmbulances(null, { isActive: false })).rejects.toMatchObject({ statusCode: 403 });
   });
 
+  test('nearby search uses fresh latest locations, bookable inventory, filters, distance order and safe projection', async () => {
+    const aggregate = jest.spyOn(Ambulance, 'aggregate').mockResolvedValue([{
+      items: [{
+        _id: ambulanceId, category: 'ALS', facilities: ['OXYGEN'], distanceKm: 3.24,
+        latestLocation: { location: { coordinates: [73.85, 18.52] }, recordedAt: new Date() },
+        hospital: { _id: hospitalId, name: 'City Hospital', city: 'Pune', ownerUser: ownerId }
+      }], count: [{ total: 1 }]
+    }]);
+
+    const result = await ambulanceService.searchNearbyAmbulances({
+      latitude: 18.52, longitude: 73.85, radiusKm: 10, category: 'ALS', facility: ['OXYGEN'], page: 1, limit: 5
+    });
+    const pipeline = aggregate.mock.calls[0][0];
+    expect(pipeline[0].$match).toMatchObject({ isActive: true, operationalStatus: 'READY', availabilityStatus: 'AVAILABLE', category: 'ALS', facilities: { $all: ['OXYGEN'] } });
+    expect(pipeline.some((stage) => stage.$lookup?.from === 'locations')).toBe(true);
+    expect(pipeline.at(-2)).toHaveProperty('$sort.distanceKm', 1);
+    expect(result.items[0]).toMatchObject({ category: 'ALS', distanceKm: 3.2, hospital: { name: 'City Hospital' } });
+    expect(result.items[0]).not.toHaveProperty('registrationNumber');
+    expect(result.items[0].hospital).not.toHaveProperty('ownerUser');
+    expect(result.locationFreshnessSeconds).toBe(300);
+  });
+
   test('Hospital owner cannot update an Ambulance belonging to another Hospital', async () => {
     const ambulance = readyAmbulance();
     const hospital = activeHospital({ ownerUser: otherHospitalId });

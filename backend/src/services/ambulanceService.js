@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import Ambulance from '../models/Ambulance.js';
 import Booking from '../models/Booking.js';
 import Driver from '../models/Driver.js';
+import Location from '../models/Location.js';
 import Hospital from '../models/Hospital.js';
 import User, { USER_ROLES } from '../models/User.js';
 import ApiError from '../utils/ApiError.js';
@@ -17,6 +18,7 @@ import {
 } from '../utils/constants.js';
 
 const publicHospitalFields = 'name city state postalCode contactPhone publicEmail latitude longitude services';
+export const LOCATION_FRESHNESS_MS = 5 * 60 * 1000;
 const isAdmin = (user) => user?.role === USER_ROLES.ADMIN;
 const isHospitalUser = (user) => user?.role === USER_ROLES.HOSPITAL;
 const sameId = (left, right) => left && right && left.toString() === right.toString();
@@ -285,6 +287,64 @@ export const listAmbulances = async (user, filters) => {
   };
 };
 
+export const searchNearbyAmbulances = async (filters) => {
+  const page = Number(filters.page || 1);
+  const limit = Number(filters.limit || 20);
+  const now = filters.now ? new Date(filters.now) : new Date();
+  const freshSince = new Date(now.getTime() - LOCATION_FRESHNESS_MS);
+  const requiredFacilities = filters.facility ? (Array.isArray(filters.facility) ? filters.facility : [filters.facility]) : [];
+  const availabilityCriteria = {
+    isActive: true,
+    operationalStatus: AMBULANCE_OPERATIONAL_STATUS.READY,
+    availabilityStatus: AMBULANCE_AVAILABILITY_STATUS.AVAILABLE,
+    ...(filters.category ? { category: filters.category } : {}),
+    ...(requiredFacilities.length ? { facilities: { $all: requiredFacilities } } : {})
+  };
+  const hospitalMatch = {
+    approvalStatus: HOSPITAL_APPROVAL_STATUS.APPROVED,
+    isActive: true,
+    ...(filters.hospitalId ? { _id: new mongoose.Types.ObjectId(filters.hospitalId) } : {})
+  };
+  const latitudeRadians = filters.latitude * Math.PI / 180;
+  const longitudeRadians = filters.longitude * Math.PI / 180;
+  const ambulanceLatitudeRadians = { $multiply: [{ $arrayElemAt: ['$latestLocation.location.coordinates', 1] }, Math.PI / 180] };
+  const ambulanceLongitudeRadians = { $multiply: [{ $arrayElemAt: ['$latestLocation.location.coordinates', 0] }, Math.PI / 180] };
+  const distanceRadians = {
+    $acos: { $max: [-1, { $min: [1, { $add: [
+      { $multiply: [{ $sin: latitudeRadians }, { $sin: ambulanceLatitudeRadians }] },
+      { $multiply: [{ $cos: latitudeRadians }, { $cos: ambulanceLatitudeRadians }, { $cos: { $subtract: [ambulanceLongitudeRadians, longitudeRadians] } }] }
+    ] }] }] }
+  };
+  const pipeline = [
+    { $match: availabilityCriteria },
+    { $lookup: { from: 'hospitals', localField: 'hospital', foreignField: '_id', as: 'hospital', pipeline: [{ $match: hospitalMatch }, { $project: { name: 1, city: 1, state: 1, postalCode: 1, contactPhone: 1, publicEmail: 1, latitude: 1, longitude: 1, services: 1 } }] } },
+    { $unwind: '$hospital' },
+    { $lookup: { from: 'locations', let: { ambulanceId: '$_id' }, pipeline: [
+      { $match: { $expr: { $and: [{ $eq: ['$ambulance', '$$ambulanceId'] }, { $gte: ['$recordedAt', freshSince] }, { $lte: ['$recordedAt', now] }] } } },
+      { $sort: { recordedAt: -1, _id: -1 } }, { $limit: 1 }, { $project: { _id: 0, location: 1, recordedAt: 1 } }
+    ], as: 'latestLocation' } },
+    { $unwind: '$latestLocation' },
+    { $addFields: { distanceKm: { $multiply: [6371, distanceRadians] } } },
+    { $match: { $expr: { $lte: ['$distanceKm', filters.radiusKm] } } },
+    { $sort: { distanceKm: 1, _id: 1 } },
+    { $facet: { items: [{ $skip: (page - 1) * limit }, { $limit: limit }], count: [{ $count: 'total' }] } }
+  ];
+  const [result] = await Ambulance.aggregate(pipeline);
+  const items = (result?.items || []).map((ambulance) => ({
+    id: ambulance._id.toString(),
+    category: ambulance.category,
+    facilities: ambulance.facilities,
+    distanceKm: Math.round(ambulance.distanceKm * 10) / 10,
+    location: {
+      latitude: ambulance.latestLocation.location.coordinates[1],
+      longitude: ambulance.latestLocation.location.coordinates[0],
+      recordedAt: ambulance.latestLocation.recordedAt
+    },
+    hospital: toPublicHospital(ambulance.hospital)
+  }));
+  return { items, page, limit, total: result?.count?.[0]?.total || 0, locationFreshnessSeconds: LOCATION_FRESHNESS_MS / 1000 };
+};
+
 export const getAmbulance = async (ambulanceId, user) => {
   if (isAdmin(user)) {
     const ambulance = await Ambulance.findById(ambulanceId);
@@ -421,6 +481,7 @@ export const deactivateAmbulance = async (ambulanceId, user) => {
 export default {
   registerAmbulance,
   listAmbulances,
+  searchNearbyAmbulances,
   getAmbulance,
   updateAmbulance,
   updateOperationalStatus,

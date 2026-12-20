@@ -6,6 +6,7 @@ import User, { USER_ROLES } from '../models/User.js';
 import environment from '../config/environment.js';
 import hospitalService from '../services/hospitalService.js';
 import ambulanceService from '../services/ambulanceService.js';
+import bookingService from '../services/bookingService.js';
 
 const hospitalUserId = new mongoose.Types.ObjectId();
 const hospitalId = new mongoose.Types.ObjectId();
@@ -53,6 +54,52 @@ describe('Hospital and Ambulance HTTP routes', () => {
     expect(listHospitals).toHaveBeenCalledWith(undefined, expect.objectContaining({ city: 'Pune' }));
     expect(ambulanceResponse.status).toBe(200);
     expect(listAmbulances).toHaveBeenCalledWith(undefined, expect.objectContaining({ category: 'BLS' }));
+  });
+
+  test('public search routes validate coordinates and mount the nearby search handler', async () => {
+    const search = jest.spyOn(ambulanceService, 'searchNearbyAmbulances').mockResolvedValue({ items: [], page: 1, limit: 20, total: 0 });
+    const invalid = await fetch(`${baseUrl}/ambulances/search?latitude=181&longitude=20`);
+    expect(invalid.status).toBe(400);
+    expect(search).not.toHaveBeenCalled();
+
+    const valid = await fetch(`${baseUrl}/ambulances/search?latitude=18.5&longitude=73.8&radiusKm=12&category=ALS&facility=OXYGEN`);
+    expect(valid.status).toBe(200);
+    expect((await valid.json()).success).toBe(true);
+    expect(search).toHaveBeenCalledWith(expect.objectContaining({ latitude: 18.5, longitude: 73.8, radiusKm: 12, category: 'ALS', facility: 'OXYGEN' }));
+
+    const oneCoordinate = await fetch(`${baseUrl}/hospitals?latitude=18.5`);
+    expect(oneCoordinate.status).toBe(400);
+  });
+
+  test('booking routes enforce authentication, role, request validation and response envelope', async () => {
+    const anonymous = await fetch(`${baseUrl}/bookings`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin }, body: '{}' });
+    expect(anonymous.status).toBe(401);
+
+    const patient = { _id: hospitalUserId, role: USER_ROLES.PATIENT, isActive: true, isVerified: true };
+    const create = jest.spyOn(bookingService, 'createBooking').mockResolvedValue({ id: ambulanceId.toString(), status: 'PENDING' });
+    const invalid = await fetch(`${baseUrl}/bookings`, userRequest(patient, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pickup: { latitude: 200 } })
+    }));
+    expect(invalid.status).toBe(400);
+    expect(create).not.toHaveBeenCalled();
+
+    const payload = {
+      ambulanceId: ambulanceId.toString(), destinationHospitalId: hospitalId.toString(), requestedCategory: 'ALS', requiredFacilities: ['OXYGEN'],
+      pickup: { description: 'Main entrance', latitude: 18.52, longitude: 73.85 }
+    };
+    const response = await fetch(`${baseUrl}/bookings`, userRequest(patient, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'http-req-1' }, body: JSON.stringify(payload)
+    }));
+    expect(response.status).toBe(201);
+    expect((await response.json()).data.booking.status).toBe('PENDING');
+    expect(create).toHaveBeenCalledWith(patient, expect.objectContaining(payload), 'http-req-1');
+
+    const driver = { _id: hospitalUserId, role: USER_ROLES.DRIVER, isActive: true };
+    const forbidden = await fetch(`${baseUrl}/bookings`, userRequest(driver, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+    }));
+    expect(forbidden.status).toBe(403);
+    expect(create).toHaveBeenCalledTimes(1);
   });
 
   test('protected mutations reject anonymous and PATIENT Users', async () => {

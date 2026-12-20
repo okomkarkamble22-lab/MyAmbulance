@@ -30,7 +30,13 @@ Copy `backend/.env.example` to `backend/.env`. Startup requires `MONGODB_URI` an
 
 In production, configure `EMAIL_SERVICE_URL`, `EMAIL_FROM`, and `EMAIL_VERIFICATION_URL` with the HTTP email provider and the frontend verification route. `EMAIL_SERVICE_TOKEN` is available for providers that require bearer authentication. Without an email provider in development, registration still creates an unverified account, and the UI offers a resend action, but no verification or reset email can be delivered.
 
-Public registration always creates an unverified `PATIENT` User. `DRIVER`, `HOSPITAL`, and `ADMIN` accounts must be provisioned outside public registration; the corresponding business provisioning endpoints are not implemented yet. The existing role-specific API route files are placeholders and are not mounted as functional services.
+Public registration always creates an unverified `PATIENT` User. `DRIVER`, `HOSPITAL`, and `ADMIN` accounts must be provisioned outside public registration; the corresponding business provisioning endpoints are not implemented yet.
+
+## Booking API
+
+Booking creation and lifecycle writes use MongoDB transactions to reserve Ambulances and update Booking state consistently. Configure `MONGODB_URI` to connect to a replica set or sharded cluster. Standalone MongoDB deployments do not support these operations and the API responds with `503`; it does not fall back to non-transactional writes. The existing unique active-booking and idempotency indexes provide additional conflict protection. Jest tests mock transaction sessions, so they do not verify behavior against a live replica set.
+
+The API exposes `POST /api/bookings`, scoped `GET /api/bookings` and `GET /api/bookings/:bookingId`, plus accept, status, and cancellation lifecycle routes. Booking is not connected to the public homepage flow.
 
 ## Frontend
 
