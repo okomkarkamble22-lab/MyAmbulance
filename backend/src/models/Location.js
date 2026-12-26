@@ -48,6 +48,9 @@ const locationSchema = new mongoose.Schema({
       message: 'Location Booking does not exist'
     }
   },
+  accuracy: { type: Number, min: 0, max: 10000 },
+  heading: { type: Number, min: 0, max: 360 },
+  speed: { type: Number, min: 0, max: 1000 },
   location: { type: pointSchema, required: true },
   recordedAt: { type: Date, required: true, default: Date.now }
 }, { timestamps: true });

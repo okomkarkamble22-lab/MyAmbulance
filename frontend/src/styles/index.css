@@ -427,3 +427,12 @@ button, input { font: inherit; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+.map-marker { display: grid; place-items: center; border: 3px solid #fff; border-radius: 999px; color: #fff; font-size: 13px; font-weight: 800; box-shadow: 0 3px 12px rgba(23,23,23,.28); }
+.map-marker-user { background: #171717; }
+.map-marker-ambulance { background: #DC2626; }
+.map-marker-hospital { background: #16A34A; }
+.map-legend-dot { display: inline-block; width: 8px; height: 8px; margin: 0 5px 1px 0; border-radius: 50%; }
+.map-legend-user { background: #171717; }
+.map-legend-ambulance { background: #DC2626; }
+.map-legend-hospital { background: #16A34A; }

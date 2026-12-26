@@ -1,5 +1,6 @@
 // Provides the initial React-Leaflet map component structure.
 import { MapContainer, TileLayer } from 'react-leaflet';
+import 'leaflet/dist/leaflet.css';
 
 const AmbulanceMap = ({ center = [20.5937, 78.9629], zoom = 5 }) => (
   <MapContainer center={center} zoom={zoom} className="h-64 w-full" aria-label="Ambulance map">

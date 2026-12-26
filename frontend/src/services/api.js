@@ -7,4 +7,18 @@ const api = axios.create({
   withCredentials: true
 });
 
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (!error.response) {
+      error.userMessage = 'Network error. Check that the MyAmbulance server is running.';
+    } else if (error.response.status === 401) {
+      error.userMessage = 'Your session has expired. Please sign in again.';
+    } else {
+      error.userMessage = error.response.data?.message || 'The request could not be completed.';
+    }
+    return Promise.reject(error);
+  }
+);
+
 export default api;

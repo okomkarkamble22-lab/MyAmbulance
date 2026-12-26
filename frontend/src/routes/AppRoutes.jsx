@@ -20,6 +20,9 @@ import ProfilePage from '../pages/profile/ProfilePage.jsx';
 import ProtectedRoute from '../components/auth/ProtectedRoute.jsx';
 import HospitalLayout from '../layouts/HospitalLayout.jsx';
 import HospitalDashboardPage from '../pages/hospital/HospitalDashboardPage.jsx';
+import BookingPage from '../pages/patient/BookingPage.jsx';
+import BookingHistoryPage from '../pages/patient/BookingHistoryPage.jsx';
+import BookingDetailsPage from '../pages/patient/BookingDetailsPage.jsx';
 
 const AppRoutes = () => (
   <Routes>
@@ -39,6 +42,9 @@ const AppRoutes = () => (
     <Route element={<ProtectedRoute roles={['PATIENT']} />}>
       <Route path="/patient" element={<PatientLayout />}>
       <Route index element={<PatientDashboardPage />} />
+      <Route path="book" element={<BookingPage />} />
+      <Route path="bookings" element={<BookingHistoryPage />} />
+      <Route path="bookings/:bookingId" element={<BookingDetailsPage />} />
       <Route path="profile" element={<ProfilePage />} />
       </Route>
     </Route>

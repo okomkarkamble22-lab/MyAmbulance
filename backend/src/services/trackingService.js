@@ -1,2 +1,62 @@
-// Reserved for live-tracking operations.
-export default {};
+import Booking from '../models/Booking.js';
+import Driver from '../models/Driver.js';
+import Location from '../models/Location.js';
+import Ambulance from '../models/Ambulance.js';
+import Hospital from '../models/Hospital.js';
+import ApiError from '../utils/ApiError.js';
+import { ACTIVE_BOOKING_STATUSES, DRIVER_EMPLOYMENT_STATUS, DRIVER_LICENCE_STATUS } from '../utils/constants.js';
+
+const LOCATION_STALE_AFTER_MS = 60 * 1000;
+
+const getAccessibleBooking = async (bookingId, user) => {
+  const booking = await Booking.findById(bookingId);
+  if (!booking) throw new ApiError(404, 'Booking not found');
+  if (user.role === 'ADMIN' || (user.role === 'PATIENT' && booking.user.toString() === user._id.toString())) return booking;
+  if (user.role === 'DRIVER') {
+    const driver = await Driver.findOne({ user: user._id });
+    if (driver && booking.driver?.toString() === driver._id.toString()) return booking;
+  }
+  if (user.role === 'HOSPITAL') {
+    const ambulance = await Ambulance.findById(booking.ambulance).select('hospital');
+    const owned = await Hospital.exists({ ownerUser: user._id, _id: { $in: [ambulance?.hospital, booking.destinationHospital] } });
+    if (owned) return booking;
+  }
+  throw new ApiError(404, 'Booking not found');
+};
+
+export const getBookingLocation = async (bookingId, user) => {
+  const booking = await getAccessibleBooking(bookingId, user);
+  const location = await Location.findOne({ booking: booking._id }).sort({ recordedAt: -1, _id: -1 });
+  if (!location) return { location: null };
+  return {
+    location: {
+      latitude: location.location.coordinates[1],
+      longitude: location.location.coordinates[0],
+      accuracy: location.accuracy,
+      heading: location.heading,
+      speed: location.speed,
+      recordedAt: location.recordedAt,
+      isStale: Date.now() - new Date(location.recordedAt).getTime() > LOCATION_STALE_AFTER_MS
+    }
+  };
+};
+
+export const recordLocation = async (user, input) => {
+  const driver = await Driver.findOne({ user: user._id }).select('+assignedAmbulance +licenceVerificationStatus');
+  if (!driver || driver.employmentStatus !== DRIVER_EMPLOYMENT_STATUS.ACTIVE || driver.licenceVerificationStatus !== DRIVER_LICENCE_STATUS.VERIFIED
+    || !driver.assignedAmbulance || driver.assignedAmbulance.toString() !== input.ambulanceId) {
+    throw new ApiError(403, 'You may only report the location of your assigned Ambulance');
+  }
+  let booking;
+  if (input.bookingId) {
+    booking = await getAccessibleBooking(input.bookingId, user);
+    if (booking.ambulance?.toString() !== input.ambulanceId) {
+      throw new ApiError(403, 'You may only report a location for a booking using your assigned Ambulance');
+    }
+    if (!ACTIVE_BOOKING_STATUSES.includes(booking.status)) throw new ApiError(409, 'Location can only be reported for an active trip');
+  }
+  const location = await Location.create({ ambulance: input.ambulanceId, driver: driver._id, booking: booking?._id, accuracy: input.accuracy, heading: input.heading, speed: input.speed, location: { type: 'Point', coordinates: [input.longitude, input.latitude] }, recordedAt: new Date() });
+  return { location: { latitude: location.location.coordinates[1], longitude: location.location.coordinates[0], accuracy: location.accuracy, heading: location.heading, speed: location.speed, recordedAt: location.recordedAt } };
+};
+
+export default { getBookingLocation, recordLocation };

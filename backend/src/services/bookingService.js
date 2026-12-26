@@ -279,7 +279,7 @@ export const transitionBooking = async (bookingId, user, nextStatus, cancellatio
         throw new ApiError(403, 'Users may only cancel their own bookings');
       }
       if (user.role === USER_ROLES.DRIVER) {
-        if (![BOOKING_STATUS.ACCEPTED, BOOKING_STATUS.ARRIVED, BOOKING_STATUS.IN_PROGRESS, BOOKING_STATUS.COMPLETED].includes(nextStatus)) {
+        if (![BOOKING_STATUS.ACCEPTED, BOOKING_STATUS.REJECTED, BOOKING_STATUS.ARRIVED, BOOKING_STATUS.IN_PROGRESS, BOOKING_STATUS.COMPLETED].includes(nextStatus)) {
           throw new ApiError(403, 'Driver is not permitted to perform this booking transition');
         }
       }
