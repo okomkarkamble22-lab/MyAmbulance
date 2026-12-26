@@ -1,7 +1,11 @@
+
 // Provides centralized Express error handling.
+
 export const notFoundHandler = (request, response) => {
   void request;
-  response.status(404).json({ message: 'Route not found' });
+  response.status(404).json({
+    message: 'Route not found'
+  });
 };
 
 export const errorHandler = (error, request, response, next) => {

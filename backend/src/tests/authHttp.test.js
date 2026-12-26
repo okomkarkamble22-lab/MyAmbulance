@@ -1,3 +1,4 @@
+
 import jwt from 'jsonwebtoken';
 import { jest } from '@jest/globals';
 import app from '../app.js';
@@ -18,7 +19,9 @@ describe('authentication HTTP integration', () => {
   });
 
   afterAll(async () => {
-    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise((resolve, reject) =>
+      server.close((error) => error ? reject(error) : resolve())
+    );
   });
 
   afterEach(() => jest.restoreAllMocks());
@@ -34,51 +37,111 @@ describe('authentication HTTP integration', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        name: 'Test Patient', email: 'patient@example.com', phone: '9876543210',
-        password: 'SafePassword123!', role: 'ADMIN'
+        name: 'Test Patient',
+        email: 'patient@example.com',
+        phone: '9876543210',
+        password: 'SafePassword123!',
+        role: 'ADMIN'
       })
     });
+
     const body = await response.json();
 
     expect(response.status).toBe(201);
+
     expect(register).toHaveBeenCalledWith({
-      name: 'Test Patient', email: 'patient@example.com', phone: '9876543210', password: 'SafePassword123!'
+      name: 'Test Patient',
+      email: 'patient@example.com',
+      phone: '9876543210',
+      password: 'SafePassword123!'
     });
-    expect(body.data).toMatchObject({ verificationRequired: true, user: { role: 'PATIENT', isVerified: false } });
+
+    expect(body.data).toMatchObject({
+      verificationRequired: true,
+      user: {
+        role: 'PATIENT',
+        isVerified: false
+      }
+    });
+
     expect(response.headers.get('set-cookie')).toBeNull();
   });
 
   test('login issues an HTTP-only cookie that authenticates /me and logout clears it', async () => {
-    const testUser = { _id: 'test-user-id', role: 'PATIENT', isActive: true, passwordChangedAt: null, toSafeObject: () => ({ _id: 'test-user-id', role: 'PATIENT' }) };
-    const token = jwt.sign({ sub: testUser._id }, environment.jwtSecret, { expiresIn: '5m' });
-    jest.spyOn(authService, 'login').mockResolvedValue({ user: testUser.toSafeObject(), token });
+    const testUser = {
+      _id: 'test-user-id',
+      role: 'PATIENT',
+      isActive: true,
+      passwordChangedAt: null,
+      toSafeObject: () => ({
+        _id: 'test-user-id',
+        role: 'PATIENT'
+      })
+    };
+
+    // Use the same test JWT secret configured for the middleware.
+    const token = jwt.sign(
+      { sub: testUser._id },
+      environment.jwtSecret,
+      { expiresIn: '5m' }
+    );
+
+    jest.spyOn(authService, 'login').mockResolvedValue({
+      user: testUser.toSafeObject(),
+      token
+    });
+
     jest.spyOn(User, 'findById').mockResolvedValue(testUser);
 
     const login = await fetch(`${baseUrl}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'patient@example.com', password: 'SafePassword123!' })
+      body: JSON.stringify({
+        email: 'patient@example.com',
+        password: 'SafePassword123!'
+      })
     });
+
     expect(login.status).toBe(200);
+
     const cookie = login.headers.get('set-cookie');
+
     expect(cookie).toContain('HttpOnly');
 
-    const me = await fetch(`${baseUrl}/auth/me`, { headers: { Cookie: cookie.split(';')[0] } });
-    expect(me.status).toBe(200);
-    expect((await me.json()).data.user.role).toBe('PATIENT');
+    // Send the authentication cookie to the protected /me endpoint.
+    const me = await fetch(`${baseUrl}/auth/me`, {
+      headers: {
+        Cookie: cookie.split(';')[0]
+      }
+    });
 
-    const logout = await fetch(`${baseUrl}/auth/logout`, { method: 'POST' });
+    expect(me.status).toBe(200);
+
+    const meBody = await me.json();
+
+    expect(meBody.data.user.role).toBe('PATIENT');
+
+    // Logout clears the authentication cookie.
+    const logout = await fetch(`${baseUrl}/auth/logout`, {
+      method: 'POST'
+    });
+
     expect(logout.status).toBe(200);
     expect(logout.headers.get('set-cookie')).toContain('Max-Age=0');
   });
 
   test('validation errors do not echo submitted passwords or tokens', async () => {
     const secretValue = 'SensitivePassword-Example-123';
+
     const response = await fetch(`${baseUrl}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'invalid', password: secretValue })
+      body: JSON.stringify({
+        email: 'invalid',
+        password: secretValue
+      })
     });
+
     const responseText = await response.text();
 
     expect(response.status).toBe(400);
@@ -88,6 +151,7 @@ describe('authentication HTTP integration', () => {
 
   test('protected endpoints reject requests without a cookie or bearer token', async () => {
     const response = await fetch(`${baseUrl}/auth/me`);
+
     expect(response.status).toBe(401);
   });
 });

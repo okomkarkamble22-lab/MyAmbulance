@@ -1,490 +1,327 @@
+
 import mongoose from 'mongoose';
-import Ambulance from '../models/Ambulance.js';
-import Booking from '../models/Booking.js';
-import Driver from '../models/Driver.js';
-import Location from '../models/Location.js';
-import Hospital from '../models/Hospital.js';
+import Ambulance, { AMBULANCE_STATUSES } from '../models/Ambulance.js';
 import User, { USER_ROLES } from '../models/User.js';
 import ApiError from '../utils/ApiError.js';
-import {
-  ACTIVE_BOOKING_STATUSES,
-  AMBULANCE_AVAILABILITY_STATUS,
-  AMBULANCE_AVAILABILITY_TRANSITIONS,
-  AMBULANCE_OPERATIONAL_STATUS,
-  AMBULANCE_OPERATIONAL_TRANSITIONS,
-  DRIVER_EMPLOYMENT_STATUS,
-  DRIVER_LICENCE_STATUS,
-  HOSPITAL_APPROVAL_STATUS
-} from '../utils/constants.js';
 
-const publicHospitalFields = 'name city state postalCode contactPhone publicEmail latitude longitude services';
-export const LOCATION_FRESHNESS_MS = 5 * 60 * 1000;
-const isAdmin = (user) => user?.role === USER_ROLES.ADMIN;
-const isHospitalUser = (user) => user?.role === USER_ROLES.HOSPITAL;
-const sameId = (left, right) => left && right && left.toString() === right.toString();
-const idOf = (value) => value?._id || value;
-const isTransactionUnavailable = (error) => error?.code === 20
-  || /Transaction numbers are only allowed on a replica set member or mongos|transactions? (?:are )?not supported/i.test(error?.message || '');
+// Fields allowed during ambulance registration.
+const CREATE_ALLOWED_FIELDS = [
+  'vehicleNumber',
+  'category',
+  'hospital',
+  'driver',
+  'facilities',
+  'location',
+  'status'
+];
 
-const withTransaction = async (work) => {
-  let session;
-  try {
-    session = await mongoose.startSession();
-    let result;
-    await session.withTransaction(async () => { result = await work(session); });
-    return result;
-  } catch (error) {
-    if (isTransactionUnavailable(error)) {
-      throw new ApiError(503, 'Driver assignments require MongoDB transaction support; configure a replica set or sharded cluster');
+// Fields allowed during ambulance updates.
+const UPDATE_ALLOWED_FIELDS = [
+  'vehicleNumber',
+  'category',
+  'hospital',
+  'driver',
+  'facilities',
+  'location'
+];
+
+// Register a new ambulance.
+const registerAmbulance = async (ambulanceData) => {
+  const safeAmbulanceData = {};
+
+  // Copy only permitted fields.
+  for (const field of CREATE_ALLOWED_FIELDS) {
+    if (Object.prototype.hasOwnProperty.call(ambulanceData, field)) {
+      safeAmbulanceData[field] = ambulanceData[field];
     }
-    throw error;
-  } finally {
-    if (session) await session.endSession();
   }
-};
 
-const toPublicHospital = (hospital) => {
-  if (!hospital) return null;
-  return Object.fromEntries(['_id', 'name', 'city', 'state', 'postalCode', 'contactPhone', 'publicEmail', 'latitude', 'longitude', 'services']
-    .filter((field) => hospital[field] !== undefined)
-    .map((field) => [field === '_id' ? 'id' : field, hospital[field]]));
-};
+  // Normalize vehicle number.
+  safeAmbulanceData.vehicleNumber =
+    safeAmbulanceData.vehicleNumber.trim().toUpperCase();
 
-export const toAmbulanceResponse = (ambulance, management = false) => {
-  const id = ambulance._id?.toString?.() || ambulance._id;
-  if (!management) {
-    return {
-      id,
-      category: ambulance.category,
-      facilities: ambulance.facilities,
-      description: ambulance.description,
-      hospital: toPublicHospital(ambulance.hospital)
-    };
-  }
-  return {
-    id,
-    registrationNumber: ambulance.registrationNumber,
-    hospitalId: idOf(ambulance.hospital)?.toString?.() || idOf(ambulance.hospital),
-    assignedDriverId: idOf(ambulance.assignedDriver)?.toString?.() || idOf(ambulance.assignedDriver) || null,
-    category: ambulance.category,
-    facilities: ambulance.facilities,
-    operationalStatus: ambulance.operationalStatus,
-    availabilityStatus: ambulance.availabilityStatus,
-    isActive: ambulance.isActive,
-    description: ambulance.description,
-    createdAt: ambulance.createdAt,
-    updatedAt: ambulance.updatedAt
-  };
-};
-
-const getHospital = async (hospitalId, session) => {
-  const query = Hospital.findById(hospitalId).select('+ownerUser');
-  if (session) query.session(session);
-  const hospital = await query;
-  if (!hospital) throw new ApiError(404, 'Hospital not found');
-  return hospital;
-};
-
-const assertHospitalAccess = (hospital, user) => {
-  if (isAdmin(user)) return;
-  if (!isHospitalUser(user) || !sameId(hospital.ownerUser, user._id)) {
-    throw new ApiError(403, 'You cannot manage ambulances for this Hospital');
-  }
-};
-
-const loadAmbulance = async (ambulanceId, session) => {
-  const query = Ambulance.findById(ambulanceId);
-  if (session) query.session(session);
-  const ambulance = await query;
-  if (!ambulance) throw new ApiError(404, 'Ambulance not found');
-  return ambulance;
-};
-
-const assertAmbulanceAccess = async (ambulance, user, session) => {
-  if (isAdmin(user)) return;
-  if (!isHospitalUser(user)) throw new ApiError(403, 'Insufficient permissions');
-  const hospital = await getHospital(ambulance.hospital, session);
-  assertHospitalAccess(hospital, user);
-};
-
-const assertDriverEligible = async (driverId, ambulanceId, session) => {
-  const driverQuery = Driver.findById(driverId).select('+user +licenceVerificationStatus +assignedAmbulance');
-  if (session) driverQuery.session(session);
-  const driver = await driverQuery;
-  if (!driver) throw new ApiError(404, 'Driver profile not found');
-  if (driver.employmentStatus !== DRIVER_EMPLOYMENT_STATUS.ACTIVE
-    || driver.licenceVerificationStatus !== DRIVER_LICENCE_STATUS.VERIFIED) {
-    throw new ApiError(409, 'Driver must be active with a verified licence');
-  }
-  if (driver.assignedAmbulance && !sameId(driver.assignedAmbulance, ambulanceId)) {
-    throw new ApiError(409, 'Driver is already assigned to another Ambulance');
-  }
-  const userQuery = User.findById(driver.user).select('isActive');
-  if (session) userQuery.session(session);
-  const driverUser = await userQuery;
-  if (!driverUser?.isActive) throw new ApiError(409, 'Driver User account is not active');
-  return driver;
-};
-
-const hasActiveBooking = (ambulanceId, session) => {
-  const query = Booking.exists({
-    $or: [
-      { activeAmbulance: ambulanceId },
-      { ambulance: ambulanceId, status: { $in: ACTIVE_BOOKING_STATUSES } }
-    ]
+  // Check for duplicate vehicle number.
+  const existingAmbulance = await Ambulance.findOne({
+    vehicleNumber: safeAmbulanceData.vehicleNumber
   });
-  if (session) query.session(session);
-  return query;
-};
 
-const hospitalIdsForOwner = async (userId) => Hospital.distinct('_id', { ownerUser: userId });
-
-const assertPublicAvailability = async (ambulance, session) => {
-  if (!ambulance.isActive || ambulance.operationalStatus !== AMBULANCE_OPERATIONAL_STATUS.READY) {
-    throw new ApiError(409, 'Only active, READY ambulances may be made bookable');
-  }
-  const hospital = await getHospital(ambulance.hospital, session);
-  if (!hospital.isActive || hospital.approvalStatus !== HOSPITAL_APPROVAL_STATUS.APPROVED) {
-    throw new ApiError(409, 'The operator Hospital must be active and approved before the Ambulance is bookable');
-  }
-  if (!ambulance.assignedDriver) throw new ApiError(409, 'A verified active Driver must be assigned before the Ambulance is bookable');
-  await assertDriverEligible(ambulance.assignedDriver, ambulance._id, session);
-};
-
-const assignDriver = async (ambulance, nextDriverId, session) => {
-  const previousDriverId = idOf(ambulance.assignedDriver);
-  const normalizedNextId = nextDriverId || undefined;
-  if (sameId(previousDriverId, normalizedNextId)) {
-    if (normalizedNextId) {
-      const existing = await assertDriverEligible(normalizedNextId, ambulance._id, session);
-      if (!sameId(existing.assignedAmbulance, ambulance._id)) {
-        const linked = await Driver.findOneAndUpdate(
-          { _id: normalizedNextId, $or: [{ assignedAmbulance: { $exists: false } }, { assignedAmbulance: null }] },
-          { $set: { assignedAmbulance: ambulance._id } },
-          { new: true, session, runValidators: true }
-        );
-        if (!linked) throw new ApiError(409, 'Driver and Ambulance assignment records are inconsistent');
-      }
-    }
-    return;
-  }
-
-  if (previousDriverId) {
-    const released = await Driver.findOneAndUpdate(
-      { _id: previousDriverId, assignedAmbulance: ambulance._id },
-      { $unset: { assignedAmbulance: 1 } },
-      { new: true, session }
+  if (existingAmbulance) {
+    throw new ApiError(
+      409,
+      'An ambulance with this vehicle number already exists'
     );
-    if (!released) throw new ApiError(409, 'Driver and Ambulance assignment records are inconsistent');
   }
 
-  if (normalizedNextId) {
-    await assertDriverEligible(normalizedNextId, ambulance._id, session);
-    const assigned = await Driver.findOneAndUpdate(
-      {
-        _id: normalizedNextId,
-        employmentStatus: DRIVER_EMPLOYMENT_STATUS.ACTIVE,
-        licenceVerificationStatus: DRIVER_LICENCE_STATUS.VERIFIED,
-        $or: [{ assignedAmbulance: { $exists: false } }, { assignedAmbulance: null }, { assignedAmbulance: ambulance._id }]
-      },
-      { $set: { assignedAmbulance: ambulance._id } },
-      { new: true, session, runValidators: true }
-    );
-    if (!assigned) throw new ApiError(409, 'Driver is no longer eligible for this assignment');
+  // Validate assigned driver.
+  if (safeAmbulanceData.driver) {
+    await validateDriver(safeAmbulanceData.driver);
   }
 
-  ambulance.assignedDriver = normalizedNextId;
+  // If status is omitted, Mongoose defaults it to AVAILABLE.
+  return Ambulance.create(safeAmbulanceData);
 };
 
-export const registerAmbulance = async (user, input) => {
-  if (!isAdmin(user) && !isHospitalUser(user)) throw new ApiError(403, 'Insufficient permissions');
-  const hospital = await getHospital(input.hospitalId);
-  assertHospitalAccess(hospital, user);
+// Retrieve all active ambulances with optional filters.
 
-  const ambulanceFields = {
-    registrationNumber: input.registrationNumber,
-    hospital: hospital._id,
-    category: input.category,
-    facilities: input.facilities || [],
-    description: input.description
-    // Inventory defaults to OUT_OF_SERVICE, UNAVAILABLE, and inactive.
-  };
+const getAllAmbulances = async (filters = {}) => {
+  const query = { isActive: true };
 
-  if (!input.assignedDriver) {
-    const ambulance = await Ambulance.create(ambulanceFields);
-    return toAmbulanceResponse(ambulance, true);
-  }
+  if (filters.category) query.category = filters.category;
+  if (filters.status) query.status = filters.status;
+  if (filters.hospital) query.hospital = filters.hospital;
 
-  const ambulance = await withTransaction(async (session) => {
-    const created = new Ambulance({ ...ambulanceFields, assignedDriver: input.assignedDriver });
-    await assertDriverEligible(input.assignedDriver, created._id, session);
-    const assigned = await Driver.findOneAndUpdate(
-      {
-        _id: input.assignedDriver,
-        employmentStatus: DRIVER_EMPLOYMENT_STATUS.ACTIVE,
-        licenceVerificationStatus: DRIVER_LICENCE_STATUS.VERIFIED,
-        $or: [{ assignedAmbulance: { $exists: false } }, { assignedAmbulance: null }]
-      },
-      { $set: { assignedAmbulance: created._id } },
-      { new: true, session, runValidators: true }
-    );
-    if (!assigned) throw new ApiError(409, 'Driver is already assigned or no longer eligible');
-    await created.save({ session });
-    return created;
-  });
-  return toAmbulanceResponse(ambulance, true);
-};
+  // Pagination defaults.
+  const page = Number(filters.page) || 1;
+  const limit = Number(filters.limit) || 10;
+  const skip = (page - 1) * limit;
 
-export const listAmbulances = async (user, filters) => {
-  const admin = isAdmin(user);
-  const hospitalUser = isHospitalUser(user);
-  if (!admin && !hospitalUser && (filters.operationalStatus !== undefined || filters.availabilityStatus !== undefined || filters.isActive !== undefined)) {
-    throw new ApiError(403, 'Operational, availability, and active filters require an authorized account');
-  }
-
-  const page = Number(filters.page || 1);
-  const limit = Number(filters.limit || 20);
-  const criteria = {};
-  if (filters.category) criteria.category = filters.category;
-  if (filters.facility) criteria.facilities = { $all: Array.isArray(filters.facility) ? filters.facility : [filters.facility] };
-
-  if (admin) {
-    if (filters.hospitalId) criteria.hospital = filters.hospitalId;
-    if (filters.operationalStatus) criteria.operationalStatus = filters.operationalStatus;
-    if (filters.availabilityStatus) criteria.availabilityStatus = filters.availabilityStatus;
-    if (filters.isActive !== undefined) criteria.isActive = filters.isActive;
-  } else if (hospitalUser) {
-    const ownedHospitalIds = await hospitalIdsForOwner(user._id);
-    if (filters.hospitalId && !ownedHospitalIds.some((id) => sameId(id, filters.hospitalId))) {
-      throw new ApiError(403, 'You cannot view inventory for this Hospital');
-    }
-    criteria.hospital = filters.hospitalId || { $in: ownedHospitalIds };
-    if (filters.operationalStatus) criteria.operationalStatus = filters.operationalStatus;
-    if (filters.availabilityStatus) criteria.availabilityStatus = filters.availabilityStatus;
-    if (filters.isActive !== undefined) criteria.isActive = filters.isActive;
-  } else {
-    const approvedHospitals = await Hospital.distinct('_id', {
-      approvalStatus: HOSPITAL_APPROVAL_STATUS.APPROVED,
-      isActive: true
-    });
-    criteria.hospital = { $in: filters.hospitalId ? approvedHospitals.filter((id) => sameId(id, filters.hospitalId)) : approvedHospitals };
-    criteria.isActive = true;
-    criteria.operationalStatus = AMBULANCE_OPERATIONAL_STATUS.READY;
-    criteria.availabilityStatus = AMBULANCE_AVAILABILITY_STATUS.AVAILABLE;
-    criteria.assignedDriver = { $exists: true };
-  }
-
-  const [items, total] = await Promise.all([
-    Ambulance.find(criteria).sort({ category: 1, _id: 1 }).skip((page - 1) * limit).limit(limit)
-      .populate({ path: 'hospital', select: publicHospitalFields }),
-    Ambulance.countDocuments(criteria)
-  ]);
-  return {
-    items: items.map((ambulance) => toAmbulanceResponse(ambulance, admin || hospitalUser)),
-    page,
-    limit,
-    total
-  };
-};
-
-export const searchNearbyAmbulances = async (filters) => {
-  const page = Number(filters.page || 1);
-  const limit = Number(filters.limit || 20);
-  const now = filters.now ? new Date(filters.now) : new Date();
-  const freshSince = new Date(now.getTime() - LOCATION_FRESHNESS_MS);
-  const requiredFacilities = filters.facility ? (Array.isArray(filters.facility) ? filters.facility : [filters.facility]) : [];
-  const availabilityCriteria = {
-    isActive: true,
-    operationalStatus: AMBULANCE_OPERATIONAL_STATUS.READY,
-    availabilityStatus: AMBULANCE_AVAILABILITY_STATUS.AVAILABLE,
-    ...(filters.category ? { category: filters.category } : {}),
-    ...(requiredFacilities.length ? { facilities: { $all: requiredFacilities } } : {})
-  };
-  const hospitalMatch = {
-    approvalStatus: HOSPITAL_APPROVAL_STATUS.APPROVED,
-    isActive: true,
-    ...(filters.hospitalId ? { _id: new mongoose.Types.ObjectId(filters.hospitalId) } : {})
-  };
-  const latitudeRadians = filters.latitude * Math.PI / 180;
-  const longitudeRadians = filters.longitude * Math.PI / 180;
-  const ambulanceLatitudeRadians = { $multiply: [{ $arrayElemAt: ['$latestLocation.location.coordinates', 1] }, Math.PI / 180] };
-  const ambulanceLongitudeRadians = { $multiply: [{ $arrayElemAt: ['$latestLocation.location.coordinates', 0] }, Math.PI / 180] };
-  const distanceRadians = {
-    $acos: { $max: [-1, { $min: [1, { $add: [
-      { $multiply: [{ $sin: latitudeRadians }, { $sin: ambulanceLatitudeRadians }] },
-      { $multiply: [{ $cos: latitudeRadians }, { $cos: ambulanceLatitudeRadians }, { $cos: { $subtract: [ambulanceLongitudeRadians, longitudeRadians] } }] }
-    ] }] }] }
-  };
-  const pipeline = [
-    { $match: availabilityCriteria },
-    { $lookup: { from: 'hospitals', localField: 'hospital', foreignField: '_id', as: 'hospital', pipeline: [{ $match: hospitalMatch }, { $project: { name: 1, city: 1, state: 1, postalCode: 1, contactPhone: 1, publicEmail: 1, latitude: 1, longitude: 1, services: 1 } }] } },
-    { $unwind: '$hospital' },
-    { $lookup: { from: 'locations', let: { ambulanceId: '$_id' }, pipeline: [
-      { $match: { $expr: { $and: [{ $eq: ['$ambulance', '$$ambulanceId'] }, { $gte: ['$recordedAt', freshSince] }, { $lte: ['$recordedAt', now] }] } } },
-      { $sort: { recordedAt: -1, _id: -1 } }, { $limit: 1 }, { $project: { _id: 0, location: 1, recordedAt: 1 } }
-    ], as: 'latestLocation' } },
-    { $unwind: '$latestLocation' },
-    { $addFields: { distanceKm: { $multiply: [6371, distanceRadians] } } },
-    { $match: { $expr: { $lte: ['$distanceKm', filters.radiusKm] } } },
-    { $sort: { distanceKm: 1, _id: 1 } },
-    { $facet: { items: [{ $skip: (page - 1) * limit }, { $limit: limit }], count: [{ $count: 'total' }] } }
+  // Only allow approved sorting fields.
+  const allowedSortFields = [
+    'createdAt',
+    'vehicleNumber',
+    'category',
+    'status'
   ];
-  const [result] = await Ambulance.aggregate(pipeline);
-  const items = (result?.items || []).map((ambulance) => ({
-    id: ambulance._id.toString(),
-    category: ambulance.category,
-    facilities: ambulance.facilities,
-    distanceKm: Math.round(ambulance.distanceKm * 10) / 10,
-    location: {
-      latitude: ambulance.latestLocation.location.coordinates[1],
-      longitude: ambulance.latestLocation.location.coordinates[0],
-      recordedAt: ambulance.latestLocation.recordedAt
-    },
-    hospital: toPublicHospital(ambulance.hospital)
-  }));
-  return { items, page, limit, total: result?.count?.[0]?.total || 0, locationFreshnessSeconds: LOCATION_FRESHNESS_MS / 1000 };
-};
 
-export const getAmbulance = async (ambulanceId, user) => {
-  if (isAdmin(user)) {
-    const ambulance = await Ambulance.findById(ambulanceId);
-    if (!ambulance) throw new ApiError(404, 'Ambulance not found');
-    return toAmbulanceResponse(ambulance, true);
+  const sortBy = allowedSortFields.includes(filters.sortBy)
+    ? filters.sortBy
+    : 'createdAt';
+
+  const sortOrder = filters.sortOrder === 'asc' ? 1 : -1;
+  const sortOptions = { [sortBy]: sortOrder };
+
+  // Fetch records and total count together.
+  const [ambulances, total] = await Promise.all([
+    Ambulance.find(query)
+      .populate('driver', 'name email phone')
+      .sort(sortOptions)
+      .skip(skip)
+      .limit(limit),
+
+    Ambulance.countDocuments(query)
+  ]);
+
+  return {
+    ambulances,
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit)
+    }
+  };
+};
+// Retrieve only available ambulances.
+// This endpoint is public, so driver information is not exposed.
+const getAvailableAmbulances = async (filters = {}) => {
+  const query = {
+    isActive: true,
+    status: AMBULANCE_STATUSES.AVAILABLE
+  };
+
+  if (filters.category) query.category = filters.category;
+  if (filters.hospital) query.hospital = filters.hospital;
+
+  const hasLongitude = filters.longitude !== undefined;
+  const hasLatitude = filters.latitude !== undefined;
+
+  if (hasLongitude !== hasLatitude) {
+    throw new ApiError(
+      400,
+      'Longitude and latitude must be provided together'
+    );
   }
 
-  if (isHospitalUser(user)) {
-    const ambulance = await loadAmbulance(ambulanceId);
-    await assertAmbulanceAccess(ambulance, user);
-    return toAmbulanceResponse(ambulance, true);
+  if (hasLongitude && hasLatitude) {
+    const longitude = Number(filters.longitude);
+    const latitude = Number(filters.latitude);
+
+    if (
+      !Number.isFinite(longitude) ||
+      longitude < -180 ||
+      longitude > 180 ||
+      !Number.isFinite(latitude) ||
+      latitude < -90 ||
+      latitude > 90
+    ) {
+      throw new ApiError(400, 'Invalid location coordinates');
+    }
+
+    const nearQuery = {
+      $geometry: {
+        type: 'Point',
+        coordinates: [longitude, latitude]
+      }
+    };
+
+    if (filters.maxDistance !== undefined) {
+      const maxDistance = Number(filters.maxDistance);
+
+      if (!Number.isFinite(maxDistance) || maxDistance <= 0) {
+        throw new ApiError(400, 'Maximum distance must be positive');
+      }
+
+      nearQuery.$maxDistance = maxDistance;
+    }
+
+    query.location = {
+      $near: nearQuery
+    };
+
+    // MongoDB returns nearby results in distance order.
+    return Ambulance.find(query);
+  }
+
+  return Ambulance.find(query).sort({ createdAt: -1 });
+};
+// Retrieve ambulance details using its ID.
+// This endpoint is public, so driver information is not exposed.
+const getAmbulanceById = async (ambulanceId) => {
+  if (!mongoose.isValidObjectId(ambulanceId)) {
+    throw new ApiError(400, 'Invalid ambulance ID');
   }
 
   const ambulance = await Ambulance.findOne({
     _id: ambulanceId,
-    isActive: true,
-    operationalStatus: AMBULANCE_OPERATIONAL_STATUS.READY,
-    availabilityStatus: AMBULANCE_AVAILABILITY_STATUS.AVAILABLE,
-    assignedDriver: { $exists: true }
-  }).populate({
-    path: 'hospital',
-    match: { isActive: true, approvalStatus: HOSPITAL_APPROVAL_STATUS.APPROVED },
-    select: publicHospitalFields
+    isActive: true
   });
-  if (!ambulance?.hospital) throw new ApiError(404, 'Ambulance not found');
-  return toAmbulanceResponse(ambulance, false);
-};
 
-export const updateAmbulance = async (ambulanceId, user, updates) => {
-  if (!isAdmin(user) && !isHospitalUser(user)) throw new ApiError(403, 'Insufficient permissions');
-  if (!Object.keys(updates).length) throw new ApiError(400, 'Provide at least one Ambulance field to update');
-  if (Object.hasOwn(updates, 'hospitalId') && !isAdmin(user)) {
-    throw new ApiError(403, 'Only ADMIN may change an Ambulance operator Hospital');
+  if (!ambulance) {
+    throw new ApiError(404, 'Ambulance not found');
   }
 
-  const applyUpdates = async (session) => {
-    const ambulance = await loadAmbulance(ambulanceId, session);
-    await assertAmbulanceAccess(ambulance, user, session);
-    if (await hasActiveBooking(ambulance._id, session)) {
-      throw new ApiError(409, 'Ambulance inventory cannot change while an active Booking reserves it');
-    }
+  return ambulance;
+};
 
-    if (updates.hospitalId) {
-      const nextHospital = await getHospital(updates.hospitalId, session);
-      assertHospitalAccess(nextHospital, user);
-      ambulance.hospital = nextHospital._id;
-      ambulance.availabilityStatus = AMBULANCE_AVAILABILITY_STATUS.UNAVAILABLE;
-    }
-    for (const field of ['registrationNumber', 'category', 'facilities', 'description']) {
-      if (Object.hasOwn(updates, field)) ambulance[field] = updates[field];
-    }
-    return ambulance;
-  };
+// Update ambulance information with allowed fields only.
+const updateAmbulance = async (ambulanceId, updateData) => {
+  if (!mongoose.isValidObjectId(ambulanceId)) {
+    throw new ApiError(400, 'Invalid ambulance ID');
+  }
 
-  let ambulance;
-  if (Object.hasOwn(updates, 'assignedDriver')) {
-    ambulance = await withTransaction(async (session) => {
-      const document = await applyUpdates(session);
-      await assignDriver(document, updates.assignedDriver, session);
-      await document.save({ session });
-      return document;
+  const safeUpdateData = {};
+
+  for (const field of UPDATE_ALLOWED_FIELDS) {
+    if (Object.prototype.hasOwnProperty.call(updateData, field)) {
+      safeUpdateData[field] = updateData[field];
+    }
+  }
+
+  if (Object.keys(safeUpdateData).length === 0) {
+    throw new ApiError(400, 'No valid fields provided for update');
+  }
+
+  // Validate assigned driver.
+  if (
+    Object.prototype.hasOwnProperty.call(safeUpdateData, 'driver') &&
+    safeUpdateData.driver
+  ) {
+    await validateDriver(safeUpdateData.driver);
+  }
+
+  // Normalize vehicle number and check duplicates.
+  if (
+    Object.prototype.hasOwnProperty.call(safeUpdateData, 'vehicleNumber')
+  ) {
+    safeUpdateData.vehicleNumber =
+      safeUpdateData.vehicleNumber.trim().toUpperCase();
+
+    const duplicate = await Ambulance.findOne({
+      vehicleNumber: safeUpdateData.vehicleNumber,
+      _id: { $ne: ambulanceId }
     });
-  } else {
-    ambulance = await applyUpdates();
-    await ambulance.save();
+
+    if (duplicate) {
+      throw new ApiError(
+        409,
+        'Vehicle number already belongs to another ambulance'
+      );
+    }
   }
-  return toAmbulanceResponse(ambulance, true);
+
+  const ambulance = await Ambulance.findOneAndUpdate(
+    { _id: ambulanceId, isActive: true },
+    safeUpdateData,
+    { new: true, runValidators: true }
+  ).populate('driver', 'name email phone');
+
+  if (!ambulance) {
+    throw new ApiError(404, 'Ambulance not found');
+  }
+
+  return ambulance;
 };
 
-export const updateOperationalStatus = async (ambulanceId, user, nextStatus) => {
-  if (!isAdmin(user) && !isHospitalUser(user)) throw new ApiError(403, 'Insufficient permissions');
-  const ambulance = await loadAmbulance(ambulanceId);
-  await assertAmbulanceAccess(ambulance, user);
-  if (nextStatus !== ambulance.operationalStatus
-    && !AMBULANCE_OPERATIONAL_TRANSITIONS[ambulance.operationalStatus]?.includes(nextStatus)) {
-    throw new ApiError(409, `Operational status cannot transition from ${ambulance.operationalStatus} to ${nextStatus}`);
-  }
-  if (nextStatus !== ambulance.operationalStatus && await hasActiveBooking(ambulance._id)) {
-    throw new ApiError(409, 'Operational status cannot change while an active Booking reserves this Ambulance');
+// Update ambulance availability status.
+const updateAmbulanceStatus = async (ambulanceId, status) => {
+  if (!mongoose.isValidObjectId(ambulanceId)) {
+    throw new ApiError(400, 'Invalid ambulance ID');
   }
 
-  ambulance.operationalStatus = nextStatus;
-  if (nextStatus !== AMBULANCE_OPERATIONAL_STATUS.READY) {
-    ambulance.availabilityStatus = AMBULANCE_AVAILABILITY_STATUS.UNAVAILABLE;
+  if (!Object.values(AMBULANCE_STATUSES).includes(status)) {
+    throw new ApiError(400, 'Invalid ambulance status');
   }
-  await ambulance.save();
-  return toAmbulanceResponse(ambulance, true);
+
+  const ambulance = await Ambulance.findOneAndUpdate(
+    { _id: ambulanceId, isActive: true },
+    { status },
+    { new: true, runValidators: true }
+  );
+
+  if (!ambulance) {
+    throw new ApiError(404, 'Ambulance not found');
+  }
+
+  return ambulance;
 };
 
-export const updateAvailability = async (ambulanceId, user, nextStatus) => {
-  const ambulance = await loadAmbulance(ambulanceId);
-  let assignedDriverUser = false;
-  if (user.role === USER_ROLES.DRIVER) {
-    const driver = await Driver.findOne({ user: user._id });
-    assignedDriverUser = Boolean(driver && sameId(driver._id, ambulance.assignedDriver));
-    if (!assignedDriverUser) throw new ApiError(403, 'Only the assigned Driver may update this Ambulance availability');
-  } else {
-    await assertAmbulanceAccess(ambulance, user);
+// Deactivate an ambulance.
+const deactivateAmbulance = async (ambulanceId) => {
+  if (!mongoose.isValidObjectId(ambulanceId)) {
+    throw new ApiError(400, 'Invalid ambulance ID');
   }
 
-  if (nextStatus === AMBULANCE_AVAILABILITY_STATUS.RESERVED) {
-    throw new ApiError(409, 'RESERVED availability is managed by Booking assignment');
-  }
-  if (nextStatus !== ambulance.availabilityStatus
-    && !AMBULANCE_AVAILABILITY_TRANSITIONS[ambulance.availabilityStatus]?.includes(nextStatus)) {
-    throw new ApiError(409, `Availability cannot transition from ${ambulance.availabilityStatus} to ${nextStatus}`);
+  const ambulance = await Ambulance.findOneAndUpdate(
+    { _id: ambulanceId, isActive: true },
+    {
+      isActive: false,
+      status: AMBULANCE_STATUSES.MAINTENANCE
+    },
+    { new: true }
+  );
+
+  if (!ambulance) {
+    throw new ApiError(404, 'Ambulance not found or already deactivated');
   }
 
-  const hasReservation = await hasActiveBooking(ambulance._id);
-  if (hasReservation && nextStatus !== ambulance.availabilityStatus) {
-    throw new ApiError(409, 'Availability cannot change while an active Booking reserves this Ambulance');
-  }
-  if (nextStatus === AMBULANCE_AVAILABILITY_STATUS.AVAILABLE) {
-    await assertPublicAvailability(ambulance);
-  }
-  ambulance.availabilityStatus = nextStatus;
-  await ambulance.save();
-  return toAmbulanceResponse(ambulance, !assignedDriverUser);
+  return ambulance;
 };
 
-export const deactivateAmbulance = async (ambulanceId, user) => {
-  if (!isAdmin(user) && !isHospitalUser(user)) throw new ApiError(403, 'Insufficient permissions');
-  const ambulance = await loadAmbulance(ambulanceId);
-  await assertAmbulanceAccess(ambulance, user);
-  if (await hasActiveBooking(ambulance._id)) {
-    throw new ApiError(409, 'Ambulance cannot be deactivated while an active Booking reserves it');
+// Validate that the assigned driver exists and is active.
+const validateDriver = async (driverId) => {
+  if (!mongoose.isValidObjectId(driverId)) {
+    throw new ApiError(400, 'Invalid driver ID');
   }
-  ambulance.isActive = false;
-  ambulance.availabilityStatus = AMBULANCE_AVAILABILITY_STATUS.UNAVAILABLE;
-  await ambulance.save();
-  return toAmbulanceResponse(ambulance, true);
+
+  const driver = await User.findOne({
+    _id: driverId,
+    role: USER_ROLES.DRIVER,
+    isActive: true
+  });
+
+  if (!driver) {
+    throw new ApiError(404, 'Active driver not found');
+  }
+
+  return driver;
 };
 
 export default {
   registerAmbulance,
-  listAmbulances,
-  searchNearbyAmbulances,
-  getAmbulance,
+  getAllAmbulances,
+  getAvailableAmbulances,
+  getAmbulanceById,
   updateAmbulance,
-  updateOperationalStatus,
-  updateAvailability,
+  updateAmbulanceStatus,
   deactivateAmbulance
 };
