@@ -31,7 +31,7 @@ const ResetPasswordPage = () => {
 
   return <main className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
     <section className="w-full max-w-md rounded-2xl bg-white p-8 shadow-sm ring-1 ring-slate-200 sm:p-10" aria-labelledby="reset-title">
-      <p className="font-semibold text-red-700">MyAmbulance</p>
+      <Link to="/" aria-label="MyAmbulance home"><img src={brandLogo} alt="MyAmbulance — Book. Reach. Care." className="h-12 w-auto object-contain" /></Link>
       <h1 id="reset-title" className="mt-4 text-3xl font-bold text-slate-900">Choose a new password</h1>
       <p className="mt-2 text-slate-600">Use at least 8 characters.</p>
       <form onSubmit={submit} className="mt-8 space-y-4">

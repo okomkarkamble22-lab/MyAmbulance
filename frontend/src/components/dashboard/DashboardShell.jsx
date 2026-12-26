@@ -2,6 +2,7 @@ import { Ambulance, ClipboardList, LogOut, MapPinned, UserRound } from 'lucide-r
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
 import getRoleLabel from '../../utils/roleLabels.js';
+import brandLogo from '../../images/myambulance-logo.png';
 
 const linksByRole = {
   PATIENT: [{ to: '/patient', label: 'Overview', icon: MapPinned }, { to: '/patient/book', label: 'Book ambulance', icon: Ambulance }, { to: '/patient/bookings', label: 'My bookings', icon: ClipboardList }],
@@ -18,7 +19,7 @@ const DashboardShell = ({ children, title, eyebrow }) => {
   return <div className="min-h-screen bg-[#fafafa] text-neutral-900">
     <header className="border-b border-neutral-200 bg-white">
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
-        <NavLink to={user?.role === 'PATIENT' ? '/patient' : `/${user?.role?.toLowerCase()}`} className="flex items-center gap-2 text-lg font-bold text-red-700">🚑 <span>MyAmbulance</span></NavLink>
+        <NavLink to={user?.role === 'PATIENT' ? '/patient' : `/${user?.role?.toLowerCase()}`} className="flex items-center" aria-label="MyAmbulance home"><img src={brandLogo} alt="MyAmbulance — Book. Reach. Care." className="h-11 w-auto max-w-[200px] object-contain sm:h-12" /></NavLink>
         <div className="flex items-center gap-3 text-sm"><span className="hidden text-neutral-500 sm:block">{user?.name} · {getRoleLabel(user?.role)}</span><button onClick={signOut} className="inline-flex items-center gap-2 rounded-lg border border-neutral-200 px-3 py-2 font-semibold hover:bg-neutral-50"><LogOut size={16} /> Log out</button></div>
       </div>
     </header>

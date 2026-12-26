@@ -8,7 +8,7 @@ import softArcsAndCross from '../../assets/login/soft-arcs-cross.svg';
 import citySkyline from '../../assets/login/city-skyline.svg';
 import foregroundWaves from '../../assets/login/foreground-waves.svg';
 import heartbeatConnector from '../../assets/login/heartbeat-connector.svg';
-import brandEmblem from '../../assets/login/brand-emblem.png';
+import brandLogo from '../../images/myambulance-logo.png';
 import adminShield from '../../assets/login/admin-shield.svg';
 import fastResponseIcon from '../../assets/login/fast-response.svg';
 import trustedServiceIcon from '../../assets/login/trusted-service.svg';
@@ -104,8 +104,7 @@ const LoginPage = ({ expectedRole = 'USER' }) => {
 
       <header className="auth-topbar">
         <Link className="brand" to="/" aria-label="MyAmbulance home">
-          <span className="brand-emblem"><img src={brandEmblem} alt="" /></span>
-          <span className="brand-copy"><strong>My<span>Ambulance</span></strong><small>Swift Care. Safer Tomorrow.</small></span>
+          <img className="brand-logo" src={brandLogo} alt="MyAmbulance — Book. Reach. Care." />
         </Link>
         <Link className="admin-login" to="/login/admin"><img src={adminShield} alt="" /><span>Admin Login</span></Link>
       </header>

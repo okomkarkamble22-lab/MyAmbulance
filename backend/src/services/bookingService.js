@@ -6,6 +6,12 @@ import Driver from '../models/Driver.js';
 import User, { USER_ROLES } from '../models/User.js';
 import ApiError from '../utils/ApiError.js';
 import {
+  buildInitialDispatch,
+  cancelOfferTimeout,
+  enrichBookingResponse,
+  toBookingProjection
+} from './dispatchService.js';
+import {
   ACTIVE_BOOKING_STATUSES,
   AMBULANCE_AVAILABILITY_STATUS,
   AMBULANCE_OPERATIONAL_STATUS,
@@ -21,26 +27,7 @@ const idOf = (value) => value?._id || value;
 const transactionUnavailable = (error) => error?.code === 20
   || /Transaction numbers are only allowed on a replica set member or mongos|transactions? (?:are )?not supported/i.test(error?.message || '');
 
-export const toBookingResponse = (booking) => ({
-  id: booking._id?.toString?.() || booking._id,
-  bookingReference: booking.bookingReference,
-  ambulanceId: idOf(booking.ambulance)?.toString?.() || idOf(booking.ambulance),
-  driverId: idOf(booking.driver)?.toString?.() || idOf(booking.driver) || null,
-  destinationHospitalId: idOf(booking.destinationHospital)?.toString?.() || idOf(booking.destinationHospital),
-  pickup: booking.pickup,
-  requestedCategory: booking.requestedCategory,
-  requiredFacilities: booking.requiredFacilities || [],
-  status: booking.status,
-  acceptedAt: booking.acceptedAt,
-  rejectedAt: booking.rejectedAt,
-  arrivedAt: booking.arrivedAt,
-  startedAt: booking.startedAt,
-  completedAt: booking.completedAt,
-  cancelledAt: booking.cancelledAt,
-  cancellation: booking.cancellation ? { reason: booking.cancellation.reason, at: booking.cancellation.at } : undefined,
-  createdAt: booking.createdAt,
-  updatedAt: booking.updatedAt
-});
+export const toBookingResponse = (booking) => toBookingProjection(booking);
 
 const assertDriverEligible = async (driverId, session) => {
   if (!driverId) throw new ApiError(409, 'Ambulance has no assigned Driver');
@@ -159,6 +146,7 @@ export const createBooking = async (user, input, idempotencyKey) => {
         },
         requestedCategory: input.requestedCategory,
         requiredFacilities: input.requiredFacilities || [],
+        dispatch: buildInitialDispatch(driverId, ambulance._id),
         ...(idempotencyKey ? { idempotencyKey } : {})
       }], { session });
       created = booking;
@@ -196,6 +184,10 @@ const bookingCriteriaFor = async (user) => {
   throw new ApiError(403, 'Insufficient permissions');
 };
 
+const maybeEnrich = (projected) => (mongoose.connection.readyState === 1
+  ? enrichBookingResponse(projected).catch(() => projected)
+  : Promise.resolve(projected));
+
 export const listBookings = async (user, options = {}) => {
   const page = Number(options.page || 1);
   const limit = Number(options.limit || 20);
@@ -204,7 +196,8 @@ export const listBookings = async (user, options = {}) => {
     Booking.find(criteria).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit),
     Booking.countDocuments(criteria)
   ]);
-  return { items: bookings.map(toBookingResponse), page, limit, total };
+  const items = await Promise.all(bookings.map((booking) => maybeEnrich(toBookingResponse(booking))));
+  return { items, page, limit, total };
 };
 
 const assertBookingAccess = async (booking, user) => {
@@ -228,7 +221,7 @@ export const getBooking = async (bookingId, user) => {
   const booking = await Booking.findById(bookingId);
   if (!booking) throw new ApiError(404, 'Booking not found');
   await assertBookingAccess(booking, user);
-  return toBookingResponse(booking);
+  return maybeEnrich(toBookingResponse(booking));
 };
 
 const timestampFor = {
@@ -297,11 +290,22 @@ export const transitionBooking = async (bookingId, user, nextStatus, cancellatio
       if (timestampFor[nextStatus]) booking[timestampFor[nextStatus]] = new Date();
       if (nextStatus === BOOKING_STATUS.CANCELLED) {
         booking.cancellation = { by: user._id, reason: cancellationReason, at: new Date() };
+        if (booking.dispatch) {
+          booking.dispatch.state = 'CANCELLED';
+          booking.dispatch.expiresAt = undefined;
+          booking.dispatch.history = [
+            ...(booking.dispatch.history || []),
+            { driver: booking.driver, ambulance: booking.ambulance, action: 'CANCELLED', reason: cancellationReason, at: new Date() }
+          ];
+        }
       }
       await booking.save({ session });
       if (![...ACTIVE_BOOKING_STATUSES].includes(nextStatus)) await releaseAmbulance(booking, session);
       changed = booking;
     });
+    if (![...ACTIVE_BOOKING_STATUSES].includes(nextStatus) || nextStatus === BOOKING_STATUS.ACCEPTED) {
+      cancelOfferTimeout(bookingId);
+    }
     return toBookingResponse(changed);
   } catch (error) {
     if (transactionUnavailable(error)) throw new ApiError(503, 'Booking lifecycle updates require MongoDB transaction support; configure a replica set or sharded cluster');

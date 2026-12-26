@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import brandLogo from '../../images/myambulance-logo.png';
 import { Eye, EyeOff, MailCheck } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import authApi from '../../services/auth.js';
@@ -64,7 +65,7 @@ const RegisterPage = () => {
 
   return <main className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
     <section className="w-full max-w-lg rounded-2xl bg-white p-8 shadow-sm ring-1 ring-slate-200 sm:p-10" aria-labelledby="register-title">
-      <p className="font-semibold text-red-700">MyAmbulance</p>
+      <Link to="/" aria-label="MyAmbulance home"><img src={brandLogo} alt="MyAmbulance — Book. Reach. Care." className="h-12 w-auto object-contain" /></Link>
       <h1 id="register-title" className="mt-4 text-3xl font-bold text-slate-900">Create your account</h1>
       <p className="mt-2 text-slate-600">Sign up for ambulance coordination services.</p>
       <form onSubmit={submit} className="mt-8 grid gap-4 sm:grid-cols-2">

@@ -4,7 +4,10 @@ import environment from '../config/environment.js';
 
 const api = axios.create({
   baseURL: environment.apiBaseUrl,
-  withCredentials: true
+  withCredentials: true,
+  // Serialize array query params as repeated keys (facility=A&facility=B) so
+  // Express Validator checkExact accepts multi-select filters.
+  paramsSerializer: { indexes: null }
 });
 
 api.interceptors.response.use(

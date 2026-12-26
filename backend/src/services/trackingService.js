@@ -3,15 +3,16 @@ import Driver from '../models/Driver.js';
 import Location from '../models/Location.js';
 import Ambulance from '../models/Ambulance.js';
 import Hospital from '../models/Hospital.js';
+import environment from '../config/environment.js';
 import ApiError from '../utils/ApiError.js';
-import { ACTIVE_BOOKING_STATUSES, DRIVER_EMPLOYMENT_STATUS, DRIVER_LICENCE_STATUS } from '../utils/constants.js';
+import { DRIVER_EMPLOYMENT_STATUS, DRIVER_LICENCE_STATUS, LOCATION_REPORTING_STATUSES } from '../utils/constants.js';
 
-const LOCATION_STALE_AFTER_MS = 60 * 1000;
+export const getLocationStaleAfterMs = () => environment.locationStaleAfterMs;
 
 const getAccessibleBooking = async (bookingId, user) => {
   const booking = await Booking.findById(bookingId);
   if (!booking) throw new ApiError(404, 'Booking not found');
-  if (user.role === 'ADMIN' || (user.role === 'PATIENT' && booking.user.toString() === user._id.toString())) return booking;
+  if (user.role === 'ADMIN' || (user.role === 'PATIENT' && booking.user?.toString() === user._id.toString())) return booking;
   if (user.role === 'DRIVER') {
     const driver = await Driver.findOne({ user: user._id });
     if (driver && booking.driver?.toString() === driver._id.toString()) return booking;
@@ -24,19 +25,23 @@ const getAccessibleBooking = async (bookingId, user) => {
   throw new ApiError(404, 'Booking not found');
 };
 
+const serializeLocation = (location) => ({
+  latitude: location.location.coordinates[1],
+  longitude: location.location.coordinates[0],
+  accuracy: location.accuracy,
+  heading: location.heading,
+  speed: location.speed,
+  recordedAt: location.recordedAt
+});
+
 export const getBookingLocation = async (bookingId, user) => {
   const booking = await getAccessibleBooking(bookingId, user);
   const location = await Location.findOne({ booking: booking._id }).sort({ recordedAt: -1, _id: -1 });
   if (!location) return { location: null };
   return {
     location: {
-      latitude: location.location.coordinates[1],
-      longitude: location.location.coordinates[0],
-      accuracy: location.accuracy,
-      heading: location.heading,
-      speed: location.speed,
-      recordedAt: location.recordedAt,
-      isStale: Date.now() - new Date(location.recordedAt).getTime() > LOCATION_STALE_AFTER_MS
+      ...serializeLocation(location),
+      isStale: Date.now() - new Date(location.recordedAt).getTime() > getLocationStaleAfterMs()
     }
   };
 };
@@ -53,10 +58,22 @@ export const recordLocation = async (user, input) => {
     if (booking.ambulance?.toString() !== input.ambulanceId) {
       throw new ApiError(403, 'You may only report a location for a booking using your assigned Ambulance');
     }
-    if (!ACTIVE_BOOKING_STATUSES.includes(booking.status)) throw new ApiError(409, 'Location can only be reported for an active trip');
+    if (!LOCATION_REPORTING_STATUSES.includes(booking.status)) {
+      throw new ApiError(409, 'Location can only be reported for an accepted, arrived, or in-progress trip');
+    }
   }
-  const location = await Location.create({ ambulance: input.ambulanceId, driver: driver._id, booking: booking?._id, accuracy: input.accuracy, heading: input.heading, speed: input.speed, location: { type: 'Point', coordinates: [input.longitude, input.latitude] }, recordedAt: new Date() });
-  return { location: { latitude: location.location.coordinates[1], longitude: location.location.coordinates[0], accuracy: location.accuracy, heading: location.heading, speed: location.speed, recordedAt: location.recordedAt } };
+  const serverTimestamp = new Date();
+  const location = await Location.create({
+    ambulance: input.ambulanceId,
+    driver: driver._id,
+    booking: booking?._id,
+    ...(input.accuracy !== undefined ? { accuracy: input.accuracy } : {}),
+    ...(input.heading !== undefined ? { heading: input.heading } : {}),
+    ...(input.speed !== undefined ? { speed: input.speed } : {}),
+    location: { type: 'Point', coordinates: [input.longitude, input.latitude] },
+    recordedAt: serverTimestamp
+  });
+  return { location: serializeLocation(location) };
 };
 
-export default { getBookingLocation, recordLocation };
+export default { getBookingLocation, recordLocation, getLocationStaleAfterMs };

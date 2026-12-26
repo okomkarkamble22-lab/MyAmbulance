@@ -42,6 +42,34 @@ const cancellationSchema = new mongoose.Schema({
   at: Date
 }, { _id: false });
 
+const dispatchHistorySchema = new mongoose.Schema({
+  driver: { type: mongoose.Schema.Types.ObjectId, ref: 'Driver' },
+  ambulance: { type: mongoose.Schema.Types.ObjectId, ref: 'Ambulance' },
+  action: {
+    type: String,
+    enum: ['OFFERED', 'ACCEPTED', 'REJECTED', 'TIMED_OUT', 'NO_DRIVER_AVAILABLE', 'CANCELLED'],
+    required: true
+  },
+  reason: { type: String, trim: true, maxlength: 500 },
+  at: { type: Date, default: Date.now, required: true }
+}, { _id: false });
+
+const dispatchSchema = new mongoose.Schema({
+  state: {
+    type: String,
+    enum: ['OFFERING', 'ACCEPTED', 'NO_DRIVER_AVAILABLE', 'CANCELLED'],
+    default: 'OFFERING'
+  },
+  currentDriver: { type: mongoose.Schema.Types.ObjectId, ref: 'Driver' },
+  currentAmbulance: { type: mongoose.Schema.Types.ObjectId, ref: 'Ambulance' },
+  offeredAt: Date,
+  expiresAt: Date,
+  attempt: { type: Number, default: 0, min: 0 },
+  rejectedDriverIds: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Driver' }], default: [] },
+  timedOutDriverIds: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Driver' }], default: [] },
+  history: { type: [dispatchHistorySchema], default: [] }
+}, { _id: false });
+
 const bookingSchema = new mongoose.Schema({
   bookingReference: {
     type: String,
@@ -96,6 +124,7 @@ const bookingSchema = new mongoose.Schema({
     }
   },
   status: { type: String, enum: BOOKING_STATUSES, default: BOOKING_STATUS.PENDING, required: true },
+  dispatch: { type: dispatchSchema },
   cancellation: { type: cancellationSchema },
   acceptedAt: Date,
   rejectedAt: Date,

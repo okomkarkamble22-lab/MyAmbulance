@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../services/api.js';
+import { useAuth } from '../../context/AuthContext.jsx';
 import { Activity, Ambulance, ArrowRight, BadgeCheck, BriefcaseMedical, HeartPulse, MapPin, Menu, Navigation, Phone, Search, ShieldCheck, Stethoscope, Users, Wind, X, Zap } from 'lucide-react';
 import ambulanceImage from '../../assets/login/page-ambulance.png';
-import brandEmblem from '../../assets/login/brand-emblem.png';
+import brandLogo from '../../images/myambulance-logo.png';
 import './Homepage.css';
 
 const ambulanceTypes = [
@@ -33,11 +34,14 @@ const SectionHeading = ({ eyebrow, title, description }) => <header className="h
 </header>;
 
 const Homepage = () => {
+  const { user } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeSection, setActiveSection] = useState('home');
   const [form, setForm] = useState({ pickup: '', hospital: '', type: 'BLS' });
   const [pickupCoordinates, setPickupCoordinates] = useState(null);
   const [hospitalSearch, setHospitalSearch] = useState('');
+  const [dropdownHospitals, setDropdownHospitals] = useState([]);
+  const [dropdownHospitalState, setDropdownHospitalState] = useState('loading');
   const [hospitals, setHospitals] = useState([]);
   const [hospitalState, setHospitalState] = useState('loading');
   const [searchState, setSearchState] = useState('idle');
@@ -46,9 +50,17 @@ const Homepage = () => {
   const [bookingMessage, setBookingMessage] = useState('');
   useEffect(() => {
     let active = true;
+    setDropdownHospitalState('loading');
+    api.get('/hospitals', { params: { limit: 100 } })
+      .then(({ data }) => { if (active) { setDropdownHospitals(data.data.items || []); setDropdownHospitalState('ready'); } })
+      .catch(() => { if (active) setDropdownHospitalState('error'); });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    let active = true;
     setHospitalState('loading');
     api.get('/hospitals', { params: { name: hospitalSearch || undefined, limit: 30 } })
-      .then(({ data }) => { if (active) { setHospitals(data.data.items); setHospitalState('ready'); } })
+      .then(({ data }) => { if (active) { setHospitals(data.data.items || []); setHospitalState('ready'); } })
       .catch(() => { if (active) setHospitalState('error'); });
     return () => { active = false; };
   }, [hospitalSearch]);
@@ -107,7 +119,7 @@ const Homepage = () => {
   return <div className="homepage">
     <nav className="hp-nav" aria-label="Main navigation">
       <div className="hp-container hp-nav-inner">
-        <a className="hp-brand" href="#home" aria-label="MyAmbulance home" onClick={closeMenu}><img src={brandEmblem} alt="" /><span>My<strong>Ambulance</strong></span></a>
+        <a className="hp-brand" href="#home" aria-label="MyAmbulance home" onClick={closeMenu}><img src={brandLogo} alt="MyAmbulance — Book. Reach. Care." /></a>
         <button className="hp-menu-toggle" type="button" aria-label={menuOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X /> : <Menu />}</button>
         <div className={`hp-nav-links${menuOpen ? ' is-open' : ''}`}>
           <a className={activeSection === 'home' ? 'is-active' : ''} href="#home" onClick={closeMenu}>Home</a><a className={activeSection === 'booking' ? 'is-active' : ''} href="#booking" onClick={closeMenu}>Find Ambulance</a><a className={activeSection === 'hospitals' ? 'is-active' : ''} href="#hospitals" onClick={closeMenu}>Hospitals</a><a className={activeSection === 'how-it-works' ? 'is-active' : ''} href="#how-it-works" onClick={closeMenu}>How It Works</a><a className={activeSection === 'about' ? 'is-active' : ''} href="#about" onClick={closeMenu}>About Us</a><a className={activeSection === 'contact' ? 'is-active' : ''} href="#contact" onClick={closeMenu}>Contact</a>
@@ -131,7 +143,7 @@ const Homepage = () => {
         <div className="hp-container hp-booking-wrap" id="booking"><div className="hp-booking-tab"><Ambulance size={19} />Book Your Ambulance</div>
           <form className="hp-booking" onSubmit={submitBooking}>
             <label><span><MapPin />Pickup Location</span><input readOnly value={form.pickup} placeholder="Use your location to search" /><button type="button" className="hp-button hp-button-outline" onClick={requestPickupLocation}>Use my location</button></label>
-            <label><span><BriefcaseMedical />Destination Hospital</span><select value={form.hospital} onChange={(event) => setForm({ ...form, hospital: event.target.value })}><option value="">Any hospital</option>{hospitals.map((hospital) => <option key={hospital.id} value={hospital.id}>{hospital.name} · {hospital.city}</option>)}</select></label>
+            <label><span><BriefcaseMedical />Destination Hospital</span><select value={form.hospital} onChange={(event) => setForm({ ...form, hospital: event.target.value })}><option value="">{dropdownHospitalState === 'loading' ? 'Loading hospitals…' : dropdownHospitalState === 'error' ? 'Unable to load hospitals' : dropdownHospitals.length ? 'Select an approved hospital (optional)' : 'No approved hospitals available'}</option>{dropdownHospitals.map((hospital) => <option key={hospital.id} value={hospital.id}>{hospital.name} · {hospital.city}</option>)}</select></label>
             <label><span><Ambulance />Ambulance Type</span><select value={form.type} onChange={(event) => setForm({ ...form, type: event.target.value })}>{ambulanceTypes.map((type) => <option value={type.code} key={type.code}>{type.name}</option>)}</select></label>
             <div className="hp-selected-criteria"><span>Medical facility preferences</span>{selectedFacilities.length ? <div>{selectedFacilities.map((item) => <button key={item} type="button" onClick={() => toggleFacility(item)} aria-label={`Remove ${item} preference`}>{item} <X size={14} /></button>)}<button type="button" onClick={() => setSelectedFacilities([])}>Clear all</button></div> : <small>Select any facilities below to add preferences.</small>}<small>Search results are live. Sign in to confirm a booking.</small></div>
             <button className="hp-button hp-button-primary hp-find-button" type="submit">Search Ambulances <ArrowRight size={19} /></button>
@@ -145,7 +157,7 @@ const Homepage = () => {
 
       <section className="hp-section hp-how" id="how-it-works"><div className="hp-container"><SectionHeading eyebrow="How It Works" title="Emergency Assistance Made Simple" description="Four quick steps connect you with trusted medical transport."/><div className="hp-steps">{steps.map(({ title, description, icon: Icon }, index) => <article className="hp-step" key={title}><div className="hp-step-icon"><Icon /><b>{String(index + 1).padStart(2, '0')}</b></div>{index < steps.length - 1 && <ArrowRight className="hp-step-arrow" />}<h3>{title}</h3><p>{description}</p></article>)}</div></div></section>
 
-      <section className="hp-section hp-fleet" id="fleet"><div className="hp-container"><SectionHeading eyebrow="Nearby Fleet" title="Find Ambulances Near You" description="Search results use recent recorded locations. Search does not create a booking."/><div className="hp-fleet-panel"><div className="hp-map-unavailable"><Navigation /><h3>Location based search</h3><p>Ambulances without a recent location are not shown as nearby.</p></div><div className="hp-fleet-list">{searchState === 'loading' ? <p role="status">Searching nearby ambulances…</p> : searchState === 'error' ? <p role="alert">Search failed. Please retry from the trip form.</p> : searchState === 'empty' ? <p role="status">No nearby ambulances match these criteria.</p> : ambulances.length ? <div className="hp-search-results">{ambulances.map((ambulance) => <article key={ambulance.id}><h3>{ambulance.category} Ambulance <small>{ambulance.distanceKm} km away</small></h3><p>{ambulance.facilities.join(', ') || 'Standard facilities'}</p><p>{ambulance.hospital?.name} · {ambulance.hospital?.city}</p><small>Location recorded {new Date(ambulance.location.recordedAt).toLocaleTimeString()}</small></article>)}</div> : <p className="hp-empty-fleet">Run a search to see available nearby ambulances.</p>}</div></div></div></section>
+      <section className="hp-section hp-fleet" id="fleet"><div className="hp-container"><SectionHeading eyebrow="Nearby Fleet" title="Find Ambulances Near You" description="Search results use recent recorded locations. Search does not create a booking."/><div className="hp-fleet-panel"><div className="hp-map-unavailable"><Navigation /><h3>Location based search</h3><p>Ambulances without a recent location are not shown as nearby.</p></div><div className="hp-fleet-list">{searchState === 'loading' ? <p role="status">Searching nearby ambulances…</p> : searchState === 'error' ? <p role="alert">Search failed. Please retry from the trip form.</p> : searchState === 'empty' ? <p role="status">No nearby ambulances match these criteria.</p> : ambulances.length ? <div className="hp-search-results">{ambulances.map((ambulance) => <article key={ambulance.id}><h3>{ambulance.category} Ambulance <small>{ambulance.distanceKm} km away</small></h3><p>{ambulance.facilities.join(', ') || 'Standard facilities'}</p><p>{ambulance.hospital?.name} · {ambulance.hospital?.city}</p><small>Location recorded {new Date(ambulance.location.recordedAt).toLocaleTimeString()}</small><div style={{ marginTop: '0.75rem' }}><Link className="hp-button hp-button-primary" to={user?.role === 'PATIENT' ? '/patient/book' : '/login/user'} state={{ pickupDescription: form.pickup, latitude: pickupCoordinates?.latitude, longitude: pickupCoordinates?.longitude, destinationHospitalId: form.hospital, requestedCategory: form.type, requiredFacilities: selectedFacilities, preferredAmbulanceId: ambulance.id }}>{user?.role === 'PATIENT' ? 'Request Ambulance' : 'Sign in to request'} <ArrowRight size={16} /></Link></div></article>)}</div> : <p className="hp-empty-fleet">Run a search to see available nearby ambulances.</p>}</div></div></div></section>
 
       <section className="hp-section hp-facilities"><div className="hp-container"><SectionHeading eyebrow="Medical Facilities" title="Medical Support When It Matters Most" description="Select supported equipment to filter nearby ambulance results."/><div className="hp-facility-grid">{facilities.map(({ code, title, description, icon: Icon }) => <button type="button" aria-pressed={selectedFacilities.includes(code)} className={`hp-facility-card${selectedFacilities.includes(code) ? ' is-selected' : ''}`} onClick={() => toggleFacility(code)} key={code}><span><Icon /></span><h3>{title}</h3><p>{description}</p></button>)}</div></div></section>
 
@@ -156,7 +168,7 @@ const Homepage = () => {
       <section className="hp-emergency-cta" id="contact"><div className="hp-container hp-cta-inner"><div><p className="hp-eyebrow">Booking service</p><h2>Need an ambulance?</h2><p>Search nearby inventory here, then sign in to confirm a secure booking.</p></div><HeartPulse className="hp-cta-heart"/><div className="hp-cta-actions"><a className="hp-button hp-button-primary" href="#booking">Enter trip details</a><Link className="hp-button hp-button-outline" to="/login/user">Sign in to book <ArrowRight size={18}/></Link></div><img src={ambulanceImage} alt="Ambulance outside a medical facility"/></div></section>
     </main>
 
-    <footer className="hp-footer"><div className="hp-container"><div className="hp-footer-grid"><div className="hp-footer-brand"><a className="hp-brand" href="#home"><img src={brandEmblem} alt=""/><span>My<strong>Ambulance</strong></span></a><h3>MyAmbulance</h3><p>Search verified hospitals and nearby ambulance inventory, then confirm your booking after signing in.</p></div><FooterLinks title="Quick Links" links={[["Home", "#home"], ["Find Ambulance", "#booking"], ["Hospitals", "#hospitals"], ["About Us", "#about"], ["Contact", "#contact"]]} /><FooterLinks title="Our Services" links={ambulanceTypes.map((type) => [type.name, '#ambulance-types'])}/><div className="hp-footer-links"><h3>Service status</h3><span>Hospital directory connected</span><span>Ambulance search connected</span><span>Booking available after sign in</span></div></div><div className="hp-footer-bottom"><span>© 2026 MyAmbulance. All rights reserved.</span><span>Built with care for every journey.</span></div></div></footer>
+    <footer className="hp-footer"><div className="hp-container"><div className="hp-footer-grid"><div className="hp-footer-brand"><a className="hp-brand hp-brand-footer" href="#home"><img src={brandLogo} alt="MyAmbulance — Book. Reach. Care." /></a><h3>MyAmbulance</h3><p>Search verified hospitals and nearby ambulance inventory, then confirm your booking after signing in.</p></div><FooterLinks title="Quick Links" links={[["Home", "#home"], ["Find Ambulance", "#booking"], ["Hospitals", "#hospitals"], ["About Us", "#about"], ["Contact", "#contact"]]} /><FooterLinks title="Our Services" links={ambulanceTypes.map((type) => [type.name, '#ambulance-types'])}/><div className="hp-footer-links"><h3>Service status</h3><span>Hospital directory connected</span><span>Ambulance search connected</span><span>Booking available after sign in</span></div></div><div className="hp-footer-bottom"><span>© 2026 MyAmbulance. All rights reserved.</span><span>Built with care for every journey.</span></div></div></footer>
   </div>;
 };
 

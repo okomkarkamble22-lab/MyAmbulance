@@ -1,0 +1,284 @@
+import { useEffect, useState } from 'react';
+import { Activity, Ambulance, Building2, Users } from 'lucide-react';
+import DashboardShell from '../../components/dashboard/DashboardShell.jsx';
+import AdminLiveMonitor from '../../components/dashboard/AdminLiveMonitor.jsx';
+import StatusBadge from '../../components/common/StatusBadge.jsx';
+import Loader from '../../components/common/Loader.jsx';
+import { getAdminOverview, listAdminDrivers, updateDriverVerification } from '../../services/admin.js';
+import { approveHospital, listHospitals } from '../../services/hospital.js';
+import { listBookings } from '../../services/booking.js';
+import { useSocket } from '../../context/SocketContext.jsx';
+
+const messageOf = (error, fallback) => error?.userMessage || error?.response?.data?.message || fallback;
+
+const AdminDashboardPage = () => {
+  const { socket } = useSocket();
+  const [overview, setOverview] = useState(null);
+  const [hospitals, setHospitals] = useState([]);
+  const [drivers, setDrivers] = useState([]);
+  const [bookings, setBookings] = useState([]);
+  const [bookingFilter, setBookingFilter] = useState('ALL');
+  const [state, setState] = useState('loading');
+  const [error, setError] = useState('');
+
+  const load = async () => {
+    setState('loading');
+    try {
+      const [overviewRes, hospitalsRes, driversRes, bookingsRes] = await Promise.all([
+        getAdminOverview(),
+        listHospitals({ limit: 50 }),
+        listAdminDrivers(),
+        listBookings({ limit: 25 })
+      ]);
+      setOverview(overviewRes.data.data.overview);
+      setHospitals(hospitalsRes.data.data.items || []);
+      setDrivers(driversRes.data.data.items || []);
+      setBookings(bookingsRes.data.data.items || []);
+      setState('ready');
+    } catch (requestError) {
+      setError(messageOf(requestError, 'Admin dashboard could not be loaded.'));
+      setState('error');
+    }
+  };
+
+  useEffect(() => { load(); }, []);
+
+  useEffect(() => {
+    const refreshBookingsAndOverview = () => {
+      void Promise.all([getAdminOverview(), listBookings({ limit: 25 })])
+        .then(([ov, bk]) => {
+          setOverview(ov.data.data.overview);
+          setBookings(bk.data.data.items || []);
+        })
+        .catch(() => {});
+    };
+
+    const handleStatus = (event) => {
+      setBookings((current) => {
+        if (!current.some((item) => item.id === event.bookingId)) {
+          refreshBookingsAndOverview();
+          return current;
+        }
+        return current.map((item) => (
+          item.id === event.bookingId ? { ...item, status: event.status, updatedAt: event.updatedAt } : item
+        ));
+      });
+    };
+
+    socket.on('booking:status', handleStatus);
+    socket.on('booking:created', refreshBookingsAndOverview);
+    socket.on('dispatch:redispatched', refreshBookingsAndOverview);
+    socket.on('dispatch:no_driver', refreshBookingsAndOverview);
+    return () => {
+      socket.off('booking:status', handleStatus);
+      socket.off('booking:created', refreshBookingsAndOverview);
+      socket.off('dispatch:redispatched', refreshBookingsAndOverview);
+      socket.off('dispatch:no_driver', refreshBookingsAndOverview);
+    };
+  }, [socket]);
+
+  const filteredBookings = bookings.filter((booking) => {
+    switch (bookingFilter) {
+      case 'PENDING': return booking.status === 'PENDING';
+      case 'ACCEPTED': return ['ACCEPTED', 'ARRIVED', 'IN_PROGRESS'].includes(booking.status);
+      case 'REJECTED': return booking.status === 'REJECTED';
+      case 'ASSIGNED': return Boolean(booking.driverId);
+      case 'UNASSIGNED': return !booking.driverId;
+      default: return true;
+    }
+  });
+
+  const changeHospitalApproval = async (hospitalId, approvalStatus) => {
+    try {
+      const { data } = await approveHospital(hospitalId, approvalStatus);
+      setHospitals((current) => current.map((h) => (h.id === hospitalId ? data.data.hospital : h)));
+    } catch (requestError) {
+      setError(messageOf(requestError, 'Hospital status could not be updated.'));
+    }
+  };
+
+  const changeDriverVerification = async (driverId, payload) => {
+    try {
+      const { data } = await updateDriverVerification(driverId, payload);
+      setDrivers((current) => current.map((d) => (d.id === driverId ? data.data.driver : d)));
+    } catch (requestError) {
+      setError(messageOf(requestError, 'Driver verification could not be updated.'));
+    }
+  };
+
+  return (
+    <DashboardShell title="Admin dashboard" eyebrow="Operations control">
+      {state === 'loading' && <Loader />}
+      {error && <p role="alert" className="mb-5 rounded-xl bg-red-50 p-4 text-sm text-[#B91C1C]">{error}</p>}
+
+      {overview && (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-2xl bg-[#DC2626] p-5 text-white">
+            <Activity size={20} />
+            <p className="mt-3 text-3xl font-bold">{overview.activeBookings}</p>
+            <p className="text-sm text-red-100">Active bookings</p>
+          </div>
+          <div className="rounded-2xl border border-neutral-200 bg-white p-5">
+            <Users size={20} className="text-[#DC2626]" />
+            <p className="mt-3 text-3xl font-bold text-[#171717]">{overview.users}</p>
+            <p className="text-sm text-[#525252]">Total users</p>
+          </div>
+          <div className="rounded-2xl border border-neutral-200 bg-white p-5">
+            <Building2 size={20} className="text-[#DC2626]" />
+            <p className="mt-3 text-3xl font-bold text-[#171717]">{overview.hospitals}</p>
+            <p className="text-sm text-[#525252]">Hospitals</p>
+          </div>
+          <div className="rounded-2xl border border-neutral-200 bg-white p-5">
+            <Ambulance size={20} className="text-[#DC2626]" />
+            <p className="mt-3 text-3xl font-bold text-[#171717]">{overview.ambulances}</p>
+            <p className="text-sm text-[#525252]">Ambulances</p>
+          </div>
+        </div>
+      )}
+
+      <AdminLiveMonitor />
+
+      {state === 'ready' && (
+        <div className="mt-6 grid gap-6 lg:grid-cols-2">
+          <section className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+            <h2 className="text-lg font-bold text-[#171717]">Hospitals</h2>
+            <div className="mt-4 grid gap-3">
+              {!hospitals.length && <p className="text-sm text-[#525252]">No hospitals registered.</p>}
+              {hospitals.map((hospital) => (
+                <div key={hospital.id} className="rounded-xl border border-neutral-200 p-3 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="font-bold text-[#171717]">{hospital.name}</p>
+                      <p className="text-xs text-[#525252]">{hospital.city}</p>
+                    </div>
+                    <StatusBadge status={hospital.approvalStatus} />
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {hospital.approvalStatus !== 'APPROVED' && (
+                      <button
+                        type="button"
+                        onClick={() => changeHospitalApproval(hospital.id, 'APPROVED')}
+                        className="rounded-lg bg-[#16A34A] px-2.5 py-1 text-xs font-bold text-white"
+                      >
+                        Approve
+                      </button>
+                    )}
+                    {hospital.approvalStatus === 'PENDING' && (
+                      <button
+                        type="button"
+                        onClick={() => changeHospitalApproval(hospital.id, 'REJECTED')}
+                        className="rounded-lg border border-red-200 px-2.5 py-1 text-xs font-bold text-[#B91C1C]"
+                      >
+                        Reject
+                      </button>
+                    )}
+                    {hospital.approvalStatus === 'APPROVED' && (
+                      <button
+                        type="button"
+                        onClick={() => changeHospitalApproval(hospital.id, 'SUSPENDED')}
+                        className="rounded-lg border border-red-200 px-2.5 py-1 text-xs font-bold text-[#B91C1C]"
+                      >
+                        Suspend
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+            <h2 className="text-lg font-bold text-[#171717]">Drivers</h2>
+            <div className="mt-4 grid gap-3">
+              {!drivers.length && <p className="text-sm text-[#525252]">No drivers registered.</p>}
+              {drivers.map((driver) => (
+                <div key={driver.id} className="rounded-xl border border-neutral-200 p-3 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="font-bold text-[#171717]">{driver.displayName || driver.licenceNumber || driver.id}</p>
+                      <p className="text-xs text-[#525252]">{driver.employmentStatus}</p>
+                    </div>
+                    <StatusBadge status={driver.licenceVerificationStatus} />
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {driver.licenceVerificationStatus !== 'VERIFIED' && (
+                      <button
+                        type="button"
+                        onClick={() => changeDriverVerification(driver.id, { licenceVerificationStatus: 'VERIFIED' })}
+                        className="rounded-lg bg-[#16A34A] px-2.5 py-1 text-xs font-bold text-white"
+                      >
+                        Verify licence
+                      </button>
+                    )}
+                    {driver.licenceVerificationStatus === 'PENDING' && (
+                      <button
+                        type="button"
+                        onClick={() => changeDriverVerification(driver.id, { licenceVerificationStatus: 'REJECTED' })}
+                        className="rounded-lg border border-red-200 px-2.5 py-1 text-xs font-bold text-[#B91C1C]"
+                      >
+                        Reject
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {state === 'ready' && (
+        <section className="mt-6 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg font-bold text-[#171717]">Dispatch &amp; bookings</h2>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Booking filters">
+              {[
+                ['ALL', 'All'],
+                ['PENDING', 'Pending'],
+                ['ACCEPTED', 'Accepted'],
+                ['REJECTED', 'Rejected'],
+                ['ASSIGNED', 'Assigned drivers'],
+                ['UNASSIGNED', 'Unassigned']
+              ].map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setBookingFilter(key)}
+                  className={`rounded-full px-3 py-1 text-xs font-bold ${
+                    bookingFilter === key
+                      ? 'bg-[#DC2626] text-white'
+                      : 'border border-neutral-200 text-[#525252] hover:border-red-300'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {!filteredBookings.length && <p className="text-sm text-[#525252]">No bookings match this filter.</p>}
+            {filteredBookings.map((booking) => (
+              <div key={booking.id} className="rounded-xl border border-neutral-200 bg-[#FAFAFA] p-3 text-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <b className="text-[#171717]">{booking.bookingReference}</b>
+                  <StatusBadge status={booking.status} />
+                </div>
+                <p className="mt-1 text-xs text-[#525252]">{booking.pickup?.description}</p>
+                <p className="mt-1 text-xs text-[#525252]">
+                  Driver: <strong className="text-[#171717]">
+                    {booking.driverDetails?.displayName || (booking.driverId ? booking.driverId.slice(-6) : 'Unassigned')}
+                  </strong>
+                  {booking.dispatch?.attempt > 0 && ` · Attempt #${booking.dispatch.attempt}`}
+                  {booking.dispatch?.rejectedCount > 0 && ` · ${booking.dispatch.rejectedCount} rejected`}
+                  {booking.dispatch?.timedOutCount > 0 && ` · ${booking.dispatch.timedOutCount} timed out`}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+    </DashboardShell>
+  );
+};
+
+export default AdminDashboardPage;

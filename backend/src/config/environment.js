@@ -20,7 +20,11 @@ const environment = {
   emailVerificationUrl: process.env.EMAIL_VERIFICATION_URL || '',
   emailFrom: process.env.EMAIL_FROM || '',
   emailServiceUrl: process.env.EMAIL_SERVICE_URL || '',
-  emailServiceToken: process.env.EMAIL_SERVICE_TOKEN || ''
+  emailServiceToken: process.env.EMAIL_SERVICE_TOKEN || '',
+  locationRateLimitMs: Number(process.env.LOCATION_RATE_LIMIT_MS) || 1000,
+  locationStaleAfterMs: Number(process.env.LOCATION_STALE_AFTER_MS) || 60 * 1000,
+  dispatchOfferTimeoutMs: Number(process.env.DISPATCH_OFFER_TIMEOUT_MS) || 30 * 1000,
+  dispatchSweepIntervalMs: Number(process.env.DISPATCH_SWEEP_INTERVAL_MS) || 5 * 1000
 };
 
 const isPlaceholderSecret = (value) => /(change[-_ ]?me|changethis|development[-_ ]?secret|dev[-_ ]?secret|placeholder|example|your[-_ ]|^secret$|^password$)/i.test(value.trim());

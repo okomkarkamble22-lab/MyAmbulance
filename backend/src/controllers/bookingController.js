@@ -1,11 +1,19 @@
 import bookingService from '../services/bookingService.js';
+import dispatchService from '../services/dispatchService.js';
 import ApiResponse from '../utils/ApiResponse.js';
 import { BOOKING_STATUS } from '../utils/constants.js';
-import { emitBookingEvent } from '../sockets/realtimeEvents.js';
+import { emitBookingEvent, emitDispatchOfferClosed } from '../sockets/realtimeEvents.js';
 
 export const createBooking = async (request, response) => {
-  const booking = await bookingService.createBooking(request.user, request.body, request.get('Idempotency-Key'));
+  const created = await bookingService.createBooking(request.user, request.body, request.get('Idempotency-Key'));
+  const booking = await dispatchService.enrichBookingResponse(created).catch(() => created);
   void emitBookingEvent(booking, 'created');
+  if (booking.status === BOOKING_STATUS.PENDING && booking.driverId) {
+    void dispatchService.emitOfferForBooking(booking);
+    if (booking.dispatch?.expiresAt) {
+      dispatchService.scheduleOfferTimeout(booking.id, booking.dispatch.attempt || 1, booking.dispatch.expiresAt);
+    }
+  }
   return response.status(201).json(new ApiResponse({ booking }, 'Booking created'));
 };
 
@@ -20,15 +28,16 @@ export const getBooking = async (request, response) => {
 };
 
 export const acceptBooking = async (request, response) => {
-  const booking = await bookingService.transitionBooking(request.params.bookingId, request.user, BOOKING_STATUS.ACCEPTED);
-  void emitBookingEvent(booking, 'accepted');
+  const booking = await dispatchService.acceptOffer(request.params.bookingId, request.user);
   return response.json(new ApiResponse({ booking }, 'Booking accepted'));
 };
 
 export const rejectBooking = async (request, response) => {
-  const booking = await bookingService.transitionBooking(request.params.bookingId, request.user, BOOKING_STATUS.REJECTED, request.body.reason);
-  void emitBookingEvent(booking, 'rejected');
-  return response.json(new ApiResponse({ booking }, 'Booking rejected'));
+  const booking = await dispatchService.rejectOffer(request.params.bookingId, request.user, request.body.reason);
+  const message = booking?.status === BOOKING_STATUS.REJECTED
+    ? 'Booking rejected; no other eligible Driver is available'
+    : 'Booking declined and re-dispatched to next eligible Driver';
+  return response.json(new ApiResponse({ booking }, message));
 };
 
 export const updateBookingStatus = async (request, response) => {
@@ -39,6 +48,14 @@ export const updateBookingStatus = async (request, response) => {
 
 export const cancelBooking = async (request, response) => {
   const booking = await bookingService.transitionBooking(request.params.bookingId, request.user, BOOKING_STATUS.CANCELLED, request.body.reason);
+  dispatchService.cancelOfferTimeout(booking.id);
+  if (booking.driverId) {
+    emitDispatchOfferClosed(booking.driverId, {
+      bookingId: booking.id,
+      reason: 'CANCELLED',
+      attempt: booking.dispatch?.attempt || 1
+    });
+  }
   void emitBookingEvent(booking, 'cancelled');
   return response.json(new ApiResponse({ booking }, 'Booking cancelled'));
 };
