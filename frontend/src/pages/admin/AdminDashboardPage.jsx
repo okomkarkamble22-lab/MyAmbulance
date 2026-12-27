@@ -8,6 +8,15 @@ import { getAdminOverview, listAdminDrivers, updateDriverVerification } from '..
 import { approveHospital, listHospitals } from '../../services/hospital.js';
 import { listBookings } from '../../services/booking.js';
 import { useSocket } from '../../context/SocketContext.jsx';
+import {
+  listAmbulances,
+  createAmbulance,
+  updateAmbulance,
+  activateAmbulance,
+  deactivateAmbulance,
+  updateAmbulanceStatus,
+  updateAmbulanceAvailability
+} from '../../services/ambulance.js';
 
 const messageOf = (error, fallback) => error?.userMessage || error?.response?.data?.message || fallback;
 
@@ -17,10 +26,57 @@ const AdminDashboardPage = () => {
   const [hospitals, setHospitals] = useState([]);
   const [drivers, setDrivers] = useState([]);
   const [bookings, setBookings] = useState([]);
+  const [ambulances, setAmbulances] = useState([]);
+  const [fleetSearch, setFleetSearch] = useState('');
+  const [fleetCategory, setFleetCategory] = useState('');
+  const [fleetStatus, setFleetStatus] = useState('');
+  const [fleetAvailability, setFleetAvailability] = useState('');
+  const [fleetLoading, setFleetLoading] = useState(false);
+  const [fleetError, setFleetError] = useState('');
+  const [fleetMessage, setFleetMessage] = useState('');
+  const [editingAmbulance, setEditingAmbulance] = useState(null);
+  const [showAmbulanceForm, setShowAmbulanceForm] = useState(false);
+  const emptyAmbulanceForm = {
+  registrationNumber: '',
+  hospitalId: '',
+  category: 'BASIC',
+  assignedDriver: '',
+  vehicleModel: '',
+  manufacturer: '',
+  manufacturingYear: '',
+  seatingCapacity: '',
+  facilities: [],
+  description: ''
+};
+
+const [ambulanceForm, setAmbulanceForm] = useState(emptyAmbulanceForm);
+const [fleetSaving, setFleetSaving] = useState(false);
   const [bookingFilter, setBookingFilter] = useState('ALL');
   const [state, setState] = useState('loading');
   const [error, setError] = useState('');
 
+  const loadFleet = async (filters = {}) => {
+  try {
+    setFleetLoading(true);
+    setFleetError('');
+
+    const { data } = await listAmbulances({
+      limit: 100,
+      ...filters
+    });
+
+    setAmbulances(data.data.items || []);
+    await loadFleet();
+  } catch (requestError) {
+    setFleetError(
+      requestError.userMessage ||
+      requestError.response?.data?.message ||
+      'Could not load ambulance fleet.'
+    );
+  } finally {
+    setFleetLoading(false);
+  }
+};
   const load = async () => {
     setState('loading');
     try {
@@ -105,7 +161,103 @@ const AdminDashboardPage = () => {
       setError(messageOf(requestError, 'Driver verification could not be updated.'));
     }
   };
+const saveAmbulance = async (event) => {
+  event.preventDefault();
 
+  try {
+    setFleetSaving(true);
+    setFleetError('');
+    setFleetMessage('');
+
+    const payload = {
+      registrationNumber: ambulanceForm.registrationNumber.trim(),
+      category: ambulanceForm.category,
+      facilities: ambulanceForm.facilities,
+      assignedDriver: ambulanceForm.assignedDriver || null,
+      ...(ambulanceForm.vehicleModel.trim() && {
+        vehicleModel: ambulanceForm.vehicleModel.trim()
+      }),
+      ...(ambulanceForm.manufacturer.trim() && {
+        manufacturer: ambulanceForm.manufacturer.trim()
+      }),
+      ...(ambulanceForm.description.trim() && {
+        description: ambulanceForm.description.trim()
+      }),
+      ...(ambulanceForm.manufacturingYear !== '' && {
+        manufacturingYear: Number(ambulanceForm.manufacturingYear)
+      }),
+      ...(ambulanceForm.seatingCapacity !== '' && {
+        seatingCapacity: Number(ambulanceForm.seatingCapacity)
+      })
+    };
+
+    if (editingAmbulance) {
+      payload.hospitalId = ambulanceForm.hospitalId;
+      await updateAmbulance(editingAmbulance.id, payload);
+      setFleetMessage('Ambulance updated successfully.');
+    } else {
+      payload.hospitalId = ambulanceForm.hospitalId;
+      await createAmbulance(payload);
+      setFleetMessage('Ambulance registered successfully.');
+    }
+
+    setAmbulanceForm(emptyAmbulanceForm);
+    setEditingAmbulance(null);
+    setShowAmbulanceForm(false);
+    await loadFleet();
+  } catch (requestError) {
+    setFleetError(
+      requestError.userMessage ||
+      requestError.response?.data?.message ||
+      'Ambulance could not be saved.'
+    );
+  } finally {
+    setFleetSaving(false);
+  }
+};
+ const editAmbulance = (ambulance) => {
+  setShowAmbulanceForm(true);
+  setEditingAmbulance(ambulance);
+
+  setAmbulanceForm({
+    registrationNumber: ambulance.registrationNumber || '',
+    hospitalId: ambulance.hospitalId || '',
+    category: ambulance.category || 'BASIC',
+    assignedDriver: ambulance.assignedDriverId || '',
+    vehicleModel: ambulance.vehicleModel || '',
+    manufacturer: ambulance.manufacturer || '',
+    manufacturingYear: ambulance.manufacturingYear || '',
+    seatingCapacity: ambulance.seatingCapacity || '',
+    facilities: ambulance.facilities || [],
+    description: ambulance.description || ''
+  });
+
+  setFleetMessage('');
+  setFleetError('');
+};
+
+const toggleAmbulanceActivation = async (ambulance) => {
+  try {
+    setFleetError('');
+    setFleetMessage('');
+
+    if (ambulance.isActive) {
+      await deactivateAmbulance(ambulance.id);
+      setFleetMessage('Ambulance deactivated.');
+    } else {
+      await activateAmbulance(ambulance.id);
+      setFleetMessage('Ambulance activated.');
+    }
+
+    await loadFleet();
+  } catch (requestError) {
+    setFleetError(
+      requestError.userMessage ||
+      requestError.response?.data?.message ||
+      'Could not update ambulance activation.'
+    );
+  }
+};
   return (
     <DashboardShell title="Admin dashboard" eyebrow="Operations control">
       {state === 'loading' && <Loader />}
@@ -231,6 +383,335 @@ const AdminDashboardPage = () => {
         <section className="mt-6 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-bold text-[#171717]">Dispatch &amp; bookings</h2>
+            {state === 'ready' && (
+  <section className="mt-6 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 className="text-xl font-bold text-[#171717]">Ambulance Fleet Management</h2>
+        <p className="mt-1 text-sm text-[#525252]">
+          Register, search and manage ambulances across hospitals.
+        </p>
+      </div>
+      <button
+        type="button"
+        onClick={() => {
+  setEditingAmbulance(null);
+  setAmbulanceForm(emptyAmbulanceForm);
+  setFleetError('');
+  setFleetMessage('');
+  setShowAmbulanceForm(true);
+}}
+        className="rounded-lg bg-[#DC2626] px-4 py-2 text-sm font-bold text-white"
+      >
+        + Register ambulance
+      </button>
+    </div>
+
+    {fleetError && (
+      <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+        {fleetError}
+      </p>
+    )}
+
+    {fleetMessage && (
+      <p className="mt-4 rounded-lg bg-green-50 p-3 text-sm text-green-700">
+        {fleetMessage}
+      </p>
+    )}
+
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        loadFleet({
+          registrationNumber: fleetSearch || undefined,
+          category: fleetCategory || undefined,
+          operationalStatus: fleetStatus || undefined,
+          availabilityStatus: fleetAvailability || undefined
+        });
+      }}
+      className="mt-5 grid gap-3 md:grid-cols-2 lg:grid-cols-5"
+    >
+      <input
+        value={fleetSearch}
+        onChange={(event) => setFleetSearch(event.target.value)}
+        placeholder="Search registration number"
+        className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+      />
+
+      <select
+        value={fleetCategory}
+        onChange={(event) => setFleetCategory(event.target.value)}
+        className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+      >
+        <option value="">All categories</option>
+        {['BASIC', 'BLS', 'ALS', 'ICU'].map((value) => (
+          <option key={value} value={value}>{value}</option>
+        ))}
+      </select>
+
+      <select
+        value={fleetStatus}
+        onChange={(event) => setFleetStatus(event.target.value)}
+        className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+      >
+        <option value="">All operational statuses</option>
+        {['READY', 'OUT_OF_SERVICE', 'MAINTENANCE'].map((value) => (
+          <option key={value} value={value}>{value.replaceAll('_', ' ')}</option>
+        ))}
+      </select>
+
+      <select
+        value={fleetAvailability}
+        onChange={(event) => setFleetAvailability(event.target.value)}
+        className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+      >
+        <option value="">All availability</option>
+        {['AVAILABLE', 'UNAVAILABLE', 'RESERVED'].map((value) => (
+          <option key={value} value={value}>{value}</option>
+        ))}
+      </select>
+
+      <button
+        type="submit"
+        className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-bold text-white"
+      >
+        Apply filters
+      </button>
+    </form>
+
+   {showAmbulanceForm ? (
+      <form onSubmit={saveAmbulance} className="mt-6 rounded-xl border border-neutral-200 bg-neutral-50 p-4">
+        <h3 className="text-lg font-bold text-[#171717]">
+          {editingAmbulance ? 'Edit ambulance' : 'Register new ambulance'}
+        </h3>
+
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <label className="text-sm font-semibold">
+            Registration number *
+            <input
+              required
+              value={ambulanceForm.registrationNumber}
+              onChange={(event) => setAmbulanceForm({ ...ambulanceForm, registrationNumber: event.target.value })}
+              className="mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2"
+            />
+          </label>
+
+          <label className="text-sm font-semibold">
+            Hospital *
+            <select
+              required
+              value={ambulanceForm.hospitalId}
+              onChange={(event) => setAmbulanceForm({ ...ambulanceForm, hospitalId: event.target.value })}
+              className="mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2"
+            >
+              <option value="">Select hospital</option>
+              {hospitals.filter((hospital) => hospital.approvalStatus === 'APPROVED').map((hospital) => (
+                <option key={hospital.id} value={hospital.id}>{hospital.name}</option>
+              ))}
+            </select>
+          </label>
+
+          <label className="text-sm font-semibold">
+            Category *
+            <select
+              required
+              value={ambulanceForm.category}
+              onChange={(event) => setAmbulanceForm({ ...ambulanceForm, category: event.target.value })}
+              className="mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2"
+            >
+              {['BASIC', 'BLS', 'ALS', 'ICU'].map((value) => (
+                <option key={value} value={value}>{value}</option>
+              ))}
+            </select>
+          </label>
+
+          <label className="text-sm font-semibold">
+            Vehicle model
+            <input
+              value={ambulanceForm.vehicleModel}
+              onChange={(event) => setAmbulanceForm({ ...ambulanceForm, vehicleModel: event.target.value })}
+              className="mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2"
+            />
+          </label>
+
+          <label className="text-sm font-semibold">
+            Manufacturer
+            <input
+              value={ambulanceForm.manufacturer}
+              onChange={(event) => setAmbulanceForm({ ...ambulanceForm, manufacturer: event.target.value })}
+              className="mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2"
+            />
+          </label>
+
+          <label className="text-sm font-semibold">
+            Manufacturing year
+            <input
+              type="number"
+              min="1900"
+              max={new Date().getFullYear()}
+              value={ambulanceForm.manufacturingYear}
+              onChange={(event) => setAmbulanceForm({ ...ambulanceForm, manufacturingYear: event.target.value })}
+              className="mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2"
+            />
+          </label>
+
+          <label className="text-sm font-semibold">
+            Seating capacity
+            <input
+              type="number"
+              min="1"
+              step="1"
+              value={ambulanceForm.seatingCapacity}
+              onChange={(event) => setAmbulanceForm({ ...ambulanceForm, seatingCapacity: event.target.value })}
+              className="mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2"
+            />
+          </label>
+
+          <label className="text-sm font-semibold">
+            Assigned driver
+            <select
+              value={ambulanceForm.assignedDriver}
+              onChange={(event) => setAmbulanceForm({ ...ambulanceForm, assignedDriver: event.target.value })}
+              className="mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2"
+            >
+              <option value="">No driver assigned</option>
+              {drivers.filter((driver) =>
+                driver.licenceVerificationStatus === 'VERIFIED' &&
+                driver.employmentStatus === 'ACTIVE' &&
+                (!driver.assignedAmbulance || driver.id === ambulanceForm.assignedDriver)
+              ).map((driver) => (
+                <option key={driver.id} value={driver.id}>
+                  {driver.displayName || driver.id}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="text-sm font-semibold sm:col-span-2 lg:col-span-3">
+            Description
+            <textarea
+              maxLength={1000}
+              value={ambulanceForm.description}
+              onChange={(event) => setAmbulanceForm({ ...ambulanceForm, description: event.target.value })}
+              className="mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2"
+              rows={2}
+            />
+          </label>
+        </div>
+
+        <div className="mt-4 flex flex-wrap gap-4">
+          {['OXYGEN', 'VENTILATOR'].map((facility) => (
+            <label key={facility} className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={ambulanceForm.facilities.includes(facility)}
+                onChange={(event) => {
+                  const facilities = event.target.checked
+                    ? [...ambulanceForm.facilities, facility]
+                    : ambulanceForm.facilities.filter((item) => item !== facility);
+                  setAmbulanceForm({ ...ambulanceForm, facilities });
+                }}
+              />
+              {facility}
+            </label>
+          ))}
+        </div>
+
+        <div className="mt-5 flex flex-wrap gap-2">
+          <button
+            type="submit"
+            disabled={fleetSaving}
+            className="rounded-lg bg-[#DC2626] px-5 py-2 text-sm font-bold text-white disabled:opacity-50"
+          >
+            {fleetSaving ? 'Saving...' : editingAmbulance ? 'Save changes' : 'Register ambulance'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+  setEditingAmbulance(null);
+  setAmbulanceForm(emptyAmbulanceForm);
+  setShowAmbulanceForm(false);
+}}
+            className="rounded-lg border border-neutral-300 px-5 py-2 text-sm font-bold"
+          >
+            Cancel
+          </button>
+        </div>
+      </form>
+    ) : null}
+
+    <div className="mt-6">
+      <div className="mb-3 flex items-center justify-between">
+        <h3 className="font-bold text-[#171717]">Registered ambulances</h3>
+        <button
+          type="button"
+          onClick={() => loadFleet()}
+          className="text-sm font-semibold text-[#DC2626]"
+        >
+          Refresh fleet
+        </button>
+      </div>
+
+      {fleetLoading && <p className="py-4 text-sm text-[#525252]">Loading fleet...</p>}
+
+      {!fleetLoading && ambulances.length === 0 && (
+        <p className="rounded-lg bg-neutral-50 p-4 text-sm text-[#525252]">
+          No ambulances found.
+        </p>
+      )}
+
+      <div className="grid gap-3 md:grid-cols-2">
+        {ambulances.map((ambulance) => (
+          <article key={ambulance.id} className="rounded-xl border border-neutral-200 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="font-bold text-[#171717]">{ambulance.registrationNumber}</h4>
+                <p className="text-xs text-[#525252]">
+                  {ambulance.hospital?.name || 'Hospital'} · {ambulance.category}
+                </p>
+              </div>
+              <StatusBadge status={ambulance.availabilityStatus} />
+            </div>
+
+            <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
+              <p>Operational: <strong>{ambulance.operationalStatus}</strong></p>
+              <p>Active: <strong>{ambulance.isActive ? 'Yes' : 'No'}</strong></p>
+              <p>Model: {ambulance.vehicleModel || 'Not specified'}</p>
+              <p>Driver ID: {ambulance.assignedDriverId || 'Unassigned'}</p>
+            </div>
+
+            <p className="mt-2 text-xs text-[#525252]">
+              Facilities: {ambulance.facilities?.join(', ') || 'None'}
+            </p>
+
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => editAmbulance(ambulance)}
+                className="rounded-lg border border-neutral-300 px-3 py-2 text-xs font-bold"
+              >
+                Edit
+              </button>
+
+              <button
+                type="button"
+                onClick={() => toggleAmbulanceActivation(ambulance)}
+                className={`rounded-lg px-3 py-2 text-xs font-bold ${
+                  ambulance.isActive
+                    ? 'border border-red-200 text-red-700'
+                    : 'bg-green-600 text-white'
+                }`}
+              >
+                {ambulance.isActive ? 'Deactivate' : 'Activate'}
+              </button>
+            </div>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+)}
             <div className="flex flex-wrap gap-1.5" role="group" aria-label="Booking filters">
               {[
                 ['ALL', 'All'],

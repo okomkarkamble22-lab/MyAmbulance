@@ -1,640 +1,722 @@
 
 import { jest } from '@jest/globals';
+import mongoose from 'mongoose';
 
-// Create mock functions before importing the service.
-const mockAmbulanceFindOne = jest.fn();
-const mockAmbulanceCreate = jest.fn();
-const mockAmbulanceFind = jest.fn();
-const mockAmbulanceFindOneAndUpdate = jest.fn();
-const mockAmbulanceCountDocuments = jest.fn();
-const mockUserFindOne = jest.fn();
+import Ambulance from '../models/Ambulance.js';
+import Hospital from '../models/Hospital.js';
+import Driver from '../models/Driver.js';
+import Booking from '../models/Booking.js';
+import Location from '../models/Location.js';
+import User from '../models/User.js';
+import ambulanceService from '../services/ambulanceService.js';
 
-// Mock Ambulance model using Jest ES module mocking.
-jest.unstable_mockModule('../models/Ambulance.js', () => ({
-  default: {
-    findOne: mockAmbulanceFindOne,
-    create: mockAmbulanceCreate,
-    find: mockAmbulanceFind,
-    countDocuments: mockAmbulanceCountDocuments,
-    findOneAndUpdate: mockAmbulanceFindOneAndUpdate
-  },
-  AMBULANCE_STATUSES: {
-    AVAILABLE: 'AVAILABLE',
-    BOOKED: 'BOOKED',
-    ON_TRIP: 'ON_TRIP',
-    MAINTENANCE: 'MAINTENANCE'
-  }
-}));
+const ambulanceId = new mongoose.Types.ObjectId();
+const hospitalId = new mongoose.Types.ObjectId();
+const driverId = new mongoose.Types.ObjectId();
+const ownerId = new mongoose.Types.ObjectId();
 
-// Mock User model.
-jest.unstable_mockModule('../models/User.js', () => ({
-  default: {
-    findOne: mockUserFindOne
-  },
-  USER_ROLES: {
-    DRIVER: 'DRIVER'
-  }
-}));
+const admin = {
+  _id: new mongoose.Types.ObjectId(),
+  role: 'ADMIN'
+};
 
-// Import mocked models and service after registering mocks.
-const { AMBULANCE_STATUSES } =
-  await import('../models/Ambulance.js');
+const hospitalUser = {
+  _id: ownerId,
+  role: 'HOSPITAL'
+};
 
-const { USER_ROLES } =
-  await import('../models/User.js');
+const patient = {
+  _id: new mongoose.Types.ObjectId(),
+  role: 'PATIENT'
+};
 
-const { default: ambulanceService } =
-  await import('../services/ambulanceService.js');
+const hospital = {
+  _id: hospitalId,
+  ownerUser: ownerId,
+  isActive: true,
+  approvalStatus: 'APPROVED'
+};
+
+const input = {
+  registrationNumber: 'mh12ab1234',
+  hospitalId: hospitalId.toString(),
+  category: 'BLS',
+  facilities: ['OXYGEN']
+};
+
+const makeAmbulance = (overrides = {}) => {
+  const ambulance = new Ambulance({
+    _id: ambulanceId,
+    registrationNumber: 'MH12AB1234',
+    hospital: hospitalId,
+    category: 'BLS',
+    facilities: ['OXYGEN'],
+    isActive: true,
+    operationalStatus: 'READY',
+    availabilityStatus: 'AVAILABLE',
+    ...overrides
+  });
+
+  jest.spyOn(ambulance, 'save').mockResolvedValue(ambulance);
+  jest.spyOn(ambulance, 'populate').mockResolvedValue(ambulance);
+
+  return ambulance;
+};
+
+const mockHospital = (record = hospital) => {
+  jest.spyOn(Hospital, 'findById').mockReturnValue({
+    select: jest.fn().mockResolvedValue(record)
+  });
+};
+
+const mockTransaction = () => {
+  const session = {
+    withTransaction: jest.fn(async (work) => work()),
+    endSession: jest.fn().mockResolvedValue(undefined)
+  };
+
+  jest.spyOn(mongoose, 'startSession').mockResolvedValue(session);
+
+  return session;
+};
 
 describe('Ambulance Service', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    mockAmbulanceCountDocuments.mockResolvedValue(0);
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   describe('registerAmbulance', () => {
-    test('should register an ambulance successfully', async () => {
-      mockAmbulanceFindOne.mockResolvedValue(null);
+    test('registers an ambulance with safe initial defaults', async () => {
+      mockHospital();
 
-      const ambulanceData = {
-        vehicleNumber: 'mh12ab1234',
-        category: 'BLS'
-      };
+      const create = jest.spyOn(Ambulance, 'create')
+        .mockImplementation(async (fields) => new Ambulance(fields));
 
-      const savedAmbulance = {
-        ...ambulanceData,
-        vehicleNumber: 'MH12AB1234',
-        status: AMBULANCE_STATUSES.AVAILABLE
-      };
+      const result = await ambulanceService.registerAmbulance(admin, input);
 
-      mockAmbulanceCreate.mockResolvedValue(savedAmbulance);
-
-      const result = await ambulanceService.registerAmbulance(ambulanceData);
-
-      expect(mockAmbulanceFindOne).toHaveBeenCalledWith({
-        vehicleNumber: 'MH12AB1234'
-      });
-
-      expect(mockAmbulanceCreate).toHaveBeenCalledWith({
-        vehicleNumber: 'MH12AB1234',
-        category: 'BLS'
-      });
-
-      expect(result).toEqual(savedAmbulance);
-    });
-
-    test('should allow administrator to select initial status', async () => {
-      mockAmbulanceFindOne.mockResolvedValue(null);
-
-      const ambulanceData = {
-        vehicleNumber: 'MH12AB1234',
-        category: 'BLS',
-        status: AMBULANCE_STATUSES.MAINTENANCE
-      };
-
-      mockAmbulanceCreate.mockResolvedValue(ambulanceData);
-
-      await ambulanceService.registerAmbulance(ambulanceData);
-
-      expect(mockAmbulanceCreate).toHaveBeenCalledWith(ambulanceData);
-    });
-
-    test('should reject duplicate vehicle numbers', async () => {
-      mockAmbulanceFindOne.mockResolvedValue({
-        vehicleNumber: 'MH12AB1234'
-      });
-
-      await expect(
-        ambulanceService.registerAmbulance({
-          vehicleNumber: 'MH12AB1234',
-          category: 'BLS'
-        })
-      ).rejects.toMatchObject({
-        statusCode: 409
-      });
-
-      expect(mockAmbulanceCreate).not.toHaveBeenCalled();
-    });
-
-    test('should not allow isActive during registration', async () => {
-      mockAmbulanceFindOne.mockResolvedValue(null);
-      mockAmbulanceCreate.mockResolvedValue({});
-
-      await ambulanceService.registerAmbulance({
-        vehicleNumber: 'MH12AB1234',
-        category: 'BLS',
-        isActive: false
-      });
-
-      expect(mockAmbulanceCreate).toHaveBeenCalledWith({
-        vehicleNumber: 'MH12AB1234',
-        category: 'BLS'
-      });
-    });
-
-    test('should reject an invalid driver ID', async () => {
-      mockAmbulanceFindOne.mockResolvedValue(null);
-
-      await expect(
-        ambulanceService.registerAmbulance({
-          vehicleNumber: 'MH12AB1234',
-          category: 'BLS',
-          driver: 'invalid-driver-id'
-        })
-      ).rejects.toMatchObject({
-        statusCode: 400
-      });
-
-      expect(mockAmbulanceCreate).not.toHaveBeenCalled();
-    });
-
-    test('should reject a driver who does not exist or is inactive', async () => {
-      mockAmbulanceFindOne.mockResolvedValue(null);
-      mockUserFindOne.mockResolvedValue(null);
-
-      const driverId = '507f1f77bcf86cd799439011';
-
-      await expect(
-        ambulanceService.registerAmbulance({
-          vehicleNumber: 'MH12AB1234',
-          category: 'BLS',
-          driver: driverId
-        })
-      ).rejects.toMatchObject({
-        statusCode: 404
-      });
-
-      expect(mockUserFindOne).toHaveBeenCalledWith({
-        _id: driverId,
-        role: USER_ROLES.DRIVER,
-        isActive: true
-      });
-    });
-  });
-
-  describe('getAllAmbulances', () => {
-    test('should return paginated ambulances with default settings', async () => {
-      const ambulances = [
-        { vehicleNumber: 'MH12AB1234' }
-      ];
-
-      const limit = jest.fn().mockResolvedValue(ambulances);
-      const skip = jest.fn().mockReturnValue({ limit });
-      const sort = jest.fn().mockReturnValue({ skip });
-      const populate = jest.fn().mockReturnValue({ sort });
-
-      mockAmbulanceFind.mockReturnValue({ populate });
-      mockAmbulanceCountDocuments.mockResolvedValue(25);
-
-      const result = await ambulanceService.getAllAmbulances();
-
-      expect(mockAmbulanceFind).toHaveBeenCalledWith({
-        isActive: true
-      });
-
-      expect(populate).toHaveBeenCalledWith(
-        'driver',
-        'name email phone'
-      );
-
-      expect(sort).toHaveBeenCalledWith({ createdAt: -1 });
-      expect(skip).toHaveBeenCalledWith(0);
-      expect(limit).toHaveBeenCalledWith(10);
-
-      expect(mockAmbulanceCountDocuments).toHaveBeenCalledWith({
-        isActive: true
-      });
-
-      expect(result.ambulances).toEqual(ambulances);
-      expect(result.pagination).toEqual({
-        page: 1,
-        limit: 10,
-        total: 25,
-        totalPages: 3
-      });
-    });
-
-    test('should apply filters, pagination and sorting', async () => {
-      const limit = jest.fn().mockResolvedValue([]);
-      const skip = jest.fn().mockReturnValue({ limit });
-      const sort = jest.fn().mockReturnValue({ skip });
-      const populate = jest.fn().mockReturnValue({ sort });
-
-      mockAmbulanceFind.mockReturnValue({ populate });
-      mockAmbulanceCountDocuments.mockResolvedValue(0);
-
-      await ambulanceService.getAllAmbulances({
-        category: 'BLS',
-        status: 'AVAILABLE',
-        hospital: '507f1f77bcf86cd799439011',
-        page: 2,
-        limit: 5,
-        sortBy: 'vehicleNumber',
-        sortOrder: 'asc'
-      });
-
-      expect(mockAmbulanceFind).toHaveBeenCalledWith({
-        isActive: true,
-        category: 'BLS',
-        status: 'AVAILABLE',
-        hospital: '507f1f77bcf86cd799439011'
-      });
-
-      expect(sort).toHaveBeenCalledWith({
-        vehicleNumber: 1
-      });
-
-      expect(skip).toHaveBeenCalledWith(5);
-      expect(limit).toHaveBeenCalledWith(5);
-    });
-  });
-
-  describe('getAmbulanceById', () => {
-    test('should reject an invalid ambulance ID', async () => {
-      await expect(
-        ambulanceService.getAmbulanceById('invalid-id')
-      ).rejects.toMatchObject({
-        statusCode: 400
-      });
-    });
-
-    test('should return an active ambulance', async () => {
-      const ambulance = {
-        _id: '507f1f77bcf86cd799439011',
-        vehicleNumber: 'MH12AB1234',
-        isActive: true
-      };
-
-      mockAmbulanceFindOne.mockResolvedValue(ambulance);
-
-      const result = await ambulanceService.getAmbulanceById(ambulance._id);
-
-      expect(mockAmbulanceFindOne).toHaveBeenCalledWith({
-        _id: ambulance._id,
-        isActive: true
-      });
-
-      expect(result).toEqual(ambulance);
-    });
-
-    test('should return 404 when ambulance is not found', async () => {
-      mockAmbulanceFindOne.mockResolvedValue(null);
-
-      await expect(
-        ambulanceService.getAmbulanceById('507f1f77bcf86cd799439011')
-      ).rejects.toMatchObject({
-        statusCode: 404
-      });
-    });
-  });
-
-  describe('getAvailableAmbulances', () => {
-    test('should retrieve only active available ambulances', async () => {
-      const ambulances = [
-        { vehicleNumber: 'MH12AB1234' }
-      ];
-
-      const sort = jest.fn().mockResolvedValue(ambulances);
-
-      mockAmbulanceFind.mockReturnValue({ sort });
-
-      const result = await ambulanceService.getAvailableAmbulances();
-
-      expect(mockAmbulanceFind).toHaveBeenCalledWith({
-        isActive: true,
-        status: AMBULANCE_STATUSES.AVAILABLE
-      });
-
-      expect(sort).toHaveBeenCalledWith({ createdAt: -1 });
-      expect(result).toEqual(ambulances);
-    });
-
-    test('should apply category and hospital filters', async () => {
-      const sort = jest.fn().mockResolvedValue([]);
-
-      mockAmbulanceFind.mockReturnValue({ sort });
-
-      await ambulanceService.getAvailableAmbulances({
-        category: 'BLS',
-        hospital: '507f1f77bcf86cd799439011'
-      });
-
-      expect(mockAmbulanceFind).toHaveBeenCalledWith({
-        isActive: true,
-        status: AMBULANCE_STATUSES.AVAILABLE,
-        category: 'BLS',
-        hospital: '507f1f77bcf86cd799439011'
-      });
-    });
-
-    test('should filter ambulances by location without an arbitrary radius', async () => {
-      mockAmbulanceFind.mockResolvedValue([]);
-
-      await ambulanceService.getAvailableAmbulances({
-        longitude: 73.8567,
-        latitude: 18.5204
-      });
-
-      expect(mockAmbulanceFind).toHaveBeenCalledWith({
-        isActive: true,
-        status: AMBULANCE_STATUSES.AVAILABLE,
-        location: {
-          $near: {
-            $geometry: {
-              type: 'Point',
-              coordinates: [73.8567, 18.5204]
-            }
-          }
-        }
-      });
-    });
-
-    test('should use custom maximum distance', async () => {
-      mockAmbulanceFind.mockResolvedValue([]);
-
-      await ambulanceService.getAvailableAmbulances({
-        longitude: 73.8567,
-        latitude: 18.5204,
-        maxDistance: 5000
-      });
-
-      expect(mockAmbulanceFind).toHaveBeenCalledWith(
+      expect(create).toHaveBeenCalledWith(
         expect.objectContaining({
-          location: {
-            $near: {
-              $geometry: {
-                type: 'Point',
-                coordinates: [73.8567, 18.5204]
-              },
-              $maxDistance: 5000
-            }
-          }
+          registrationNumber: 'MH12AB1234',
+          isActive: false,
+          operationalStatus: 'OUT_OF_SERVICE',
+          availabilityStatus: 'UNAVAILABLE'
+        })
+      );
+
+      expect(result.registrationNumber).toBe('MH12AB1234');
+    });
+
+    test('rejects registration by a patient', async () => {
+      await expect(
+        ambulanceService.registerAmbulance(patient, input)
+      ).rejects.toMatchObject({ statusCode: 403 });
+    });
+
+    test('rejects registration for another hospital', async () => {
+      mockHospital({
+        ...hospital,
+        ownerUser: new mongoose.Types.ObjectId()
+      });
+
+      await expect(
+        ambulanceService.registerAmbulance(hospitalUser, input)
+      ).rejects.toMatchObject({ statusCode: 403 });
+    });
+
+    test('rejects a missing hospital', async () => {
+      mockHospital(null);
+
+      await expect(
+        ambulanceService.registerAmbulance(admin, input)
+      ).rejects.toMatchObject({ statusCode: 404 });
+    });
+
+    test('rejects duplicate registration numbers', async () => {
+      mockHospital();
+
+      jest.spyOn(Ambulance, 'create').mockRejectedValue({
+        code: 11000
+      });
+
+      await expect(
+        ambulanceService.registerAmbulance(admin, input)
+      ).rejects.toMatchObject({ statusCode: 409 });
+    });
+
+    test('does not allow unsafe initial availability', async () => {
+      mockHospital();
+
+      const create = jest.spyOn(Ambulance, 'create')
+        .mockImplementation(async (fields) => new Ambulance(fields));
+
+      await ambulanceService.registerAmbulance(admin, {
+        ...input,
+        isActive: true,
+        operationalStatus: 'READY',
+        availabilityStatus: 'AVAILABLE'
+      });
+
+      expect(create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          isActive: false,
+          operationalStatus: 'OUT_OF_SERVICE',
+          availabilityStatus: 'UNAVAILABLE'
         })
       );
     });
+  });
 
-    test('should reject only longitude', async () => {
-      await expect(
-        ambulanceService.getAvailableAmbulances({
-          longitude: 73.8567
-        })
-      ).rejects.toMatchObject({
-        statusCode: 400
+  describe('listAmbulances', () => {
+    const mockList = (items = [], total = 0) => {
+      const populate = jest.fn().mockResolvedValue(items);
+      const limit = jest.fn().mockReturnValue({ populate });
+      const skip = jest.fn().mockReturnValue({ limit });
+      const sort = jest.fn().mockReturnValue({ skip });
+
+      const find = jest.spyOn(Ambulance, 'find')
+        .mockReturnValue({ sort });
+
+      jest.spyOn(Ambulance, 'countDocuments')
+        .mockResolvedValue(total);
+
+      return { find, sort, skip, limit };
+    };
+
+    test('returns default pagination for administrators', async () => {
+      const mocks = mockList([], 25);
+
+      const result = await ambulanceService.listAmbulances(admin);
+
+      expect(mocks.skip).toHaveBeenCalledWith(0);
+      expect(mocks.limit).toHaveBeenCalledWith(20);
+
+      expect(result).toMatchObject({
+        items: [],
+        page: 1,
+        limit: 20,
+        total: 25
       });
-
-      expect(mockAmbulanceFind).not.toHaveBeenCalled();
     });
 
-    test('should reject invalid coordinates', async () => {
-      await expect(
-        ambulanceService.getAvailableAmbulances({
-          longitude: 181,
-          latitude: 18.5204
-        })
-      ).rejects.toMatchObject({
-        statusCode: 400
+    test('applies category and pagination filters', async () => {
+      const mocks = mockList();
+
+      await ambulanceService.listAmbulances(admin, {
+        category: 'ALS',
+        page: 2,
+        limit: 5
       });
 
-      expect(mockAmbulanceFind).not.toHaveBeenCalled();
+      expect(mocks.find).toHaveBeenCalledWith(
+        expect.objectContaining({ category: 'ALS' })
+      );
+
+      expect(mocks.skip).toHaveBeenCalledWith(5);
+      expect(mocks.limit).toHaveBeenCalledWith(5);
     });
 
-    test('should reject non-positive maxDistance', async () => {
+    test('restricts public discovery to eligible driver assignments', async () => {
+  jest.spyOn(Hospital, 'distinct')
+    .mockResolvedValue([hospitalId]);
+
+  jest.spyOn(Driver, 'aggregate')
+    .mockResolvedValue([
+      {
+        _id: driverId,
+        assignedAmbulance: ambulanceId
+      }
+    ]);
+
+  const mocks = mockList();
+
+  await ambulanceService.listAmbulances(null);
+
+  expect(mocks.find).toHaveBeenCalledWith(
+    expect.objectContaining({
+      isActive: true,
+      operationalStatus: 'READY',
+      availabilityStatus: 'AVAILABLE',
+      hospital: { $in: [hospitalId] },
+      $or: [
+        {
+          _id: ambulanceId,
+          assignedDriver: driverId
+        }
+      ]
+    })
+  );
+});
+
+    test('rejects private filters from public users', async () => {
       await expect(
-        ambulanceService.getAvailableAmbulances({
-          longitude: 73.8567,
-          latitude: 18.5204,
-          maxDistance: 0
+        ambulanceService.listAmbulances(null, {
+          isActive: false
         })
-      ).rejects.toMatchObject({
-        statusCode: 400
+      ).rejects.toMatchObject({ statusCode: 403 });
+    });
+  });
+
+  describe('getAmbulance', () => {
+    test('rejects an invalid ambulance ID', async () => {
+      await expect(
+        ambulanceService.getAmbulance('invalid-id', admin)
+      ).rejects.toMatchObject({ statusCode: 400 });
+    });
+
+    test('returns 404 for a missing ambulance', async () => {
+      jest.spyOn(Ambulance, 'findById').mockResolvedValue(null);
+
+      await expect(
+        ambulanceService.getAmbulance(ambulanceId, admin)
+      ).rejects.toMatchObject({ statusCode: 404 });
+    });
+
+    test('returns management details to administrators', async () => {
+      const ambulance = makeAmbulance();
+
+      jest.spyOn(Ambulance, 'findById')
+        .mockResolvedValue(ambulance);
+
+      const result = await ambulanceService.getAmbulance(
+        ambulanceId,
+        admin
+      );
+
+      expect(result.registrationNumber).toBe('MH12AB1234');
+    });
+
+    test('hides inactive ambulances from public users', async () => {
+  const ambulance = makeAmbulance({
+    isActive: false,
+    availabilityStatus: 'UNAVAILABLE'
+  });
+
+  jest.spyOn(Hospital, 'distinct')
+    .mockResolvedValue([hospitalId]);
+
+  jest.spyOn(Driver, 'aggregate')
+    .mockResolvedValue([]);
+
+  jest.spyOn(Ambulance, 'findById')
+    .mockResolvedValue(ambulance);
+
+  await expect(
+    ambulanceService.getAmbulance(ambulanceId, null)
+  ).rejects.toMatchObject({ statusCode: 404 });
+});
+  describe('searchNearbyAmbulances', () => {
+    test('searches active ready available ambulances', async () => {
+      const aggregate = jest.spyOn(Ambulance, 'aggregate')
+        .mockResolvedValue([{ items: [], count: [] }]);
+
+      const result = await ambulanceService.searchNearbyAmbulances({
+        latitude: 18.5204,
+        longitude: 73.8567,
+        radiusKm: 10,
+        category: 'BLS'
       });
 
-      expect(mockAmbulanceFind).not.toHaveBeenCalled();
+      const pipeline = aggregate.mock.calls[0][0];
+
+      expect(pipeline[0].$match).toMatchObject({
+        isActive: true,
+        operationalStatus: 'READY',
+        availabilityStatus: 'AVAILABLE',
+        category: 'BLS'
+      });
+
+      expect(result.items).toEqual([]);
+      expect(result.total).toBe(0);
     });
   });
 
   describe('updateAmbulance', () => {
-    test('should update ambulance information successfully', async () => {
-      const updatedAmbulance = {
-        vehicleNumber: 'MH12XY5678',
-        category: 'ALS'
-      };
-
-      const populate = jest.fn().mockResolvedValue(updatedAmbulance);
-
-      mockAmbulanceFindOneAndUpdate.mockReturnValue({ populate });
-
-      const result = await ambulanceService.updateAmbulance(
-        '507f1f77bcf86cd799439011',
-        {
-          vehicleNumber: 'MH12XY5678',
-          category: 'ALS'
-        }
-      );
-
-      expect(mockAmbulanceFindOneAndUpdate).toHaveBeenCalledWith(
-        {
-          _id: '507f1f77bcf86cd799439011',
-          isActive: true
-        },
-        {
-          vehicleNumber: 'MH12XY5678',
-          category: 'ALS'
-        },
-        { new: true, runValidators: true }
-      );
-
-      expect(populate).toHaveBeenCalledWith(
-        'driver',
-        'name email phone'
-      );
-
-      expect(result).toEqual(updatedAmbulance);
-    });
-
-    test('should reject an invalid ambulance ID', async () => {
-      await expect(
-        ambulanceService.updateAmbulance('invalid-id', {
-          category: 'ALS'
-        })
-      ).rejects.toMatchObject({
-        statusCode: 400
-      });
-    });
-
-    test('should reject an empty update', async () => {
+    test('rejects an invalid ambulance ID', async () => {
       await expect(
         ambulanceService.updateAmbulance(
-          '507f1f77bcf86cd799439011',
-          {}
+          'invalid-id', admin, { category: 'ALS' }
         )
-      ).rejects.toMatchObject({
-        statusCode: 400
-      });
+      ).rejects.toMatchObject({ statusCode: 400 });
     });
 
-    test('should reject duplicate vehicle numbers', async () => {
-      mockAmbulanceFindOne.mockResolvedValue({
-        vehicleNumber: 'MH12XY5678'
+    test('returns 404 for a missing ambulance', async () => {
+      jest.spyOn(Ambulance, 'findById').mockResolvedValue(null);
+
+      await expect(
+        ambulanceService.updateAmbulance(
+          ambulanceId, admin, { category: 'ALS' }
+        )
+      ).rejects.toMatchObject({ statusCode: 404 });
+    });
+
+    test('rejects updates by another hospital', async () => {
+      jest.spyOn(Ambulance, 'findById')
+        .mockResolvedValue(makeAmbulance());
+
+      mockHospital({
+        ...hospital,
+        ownerUser: new mongoose.Types.ObjectId()
       });
 
       await expect(
         ambulanceService.updateAmbulance(
-          '507f1f77bcf86cd799439011',
-          {
-            vehicleNumber: 'MH12XY5678'
-          }
+          ambulanceId, hospitalUser, { category: 'ALS' }
         )
-      ).rejects.toMatchObject({
-        statusCode: 409
-      });
-    });
-
-    test('should not allow isActive to be updated directly', async () => {
-      const updatedAmbulance = {
-        category: 'ALS'
-      };
-
-      const populate = jest.fn().mockResolvedValue(updatedAmbulance);
-
-      mockAmbulanceFindOneAndUpdate.mockReturnValue({ populate });
-
-      await ambulanceService.updateAmbulance(
-        '507f1f77bcf86cd799439011',
-        {
-          category: 'ALS',
-          isActive: false
-        }
-      );
-
-      expect(mockAmbulanceFindOneAndUpdate).toHaveBeenCalledWith(
-        {
-          _id: '507f1f77bcf86cd799439011',
-          isActive: true
-        },
-        {
-          category: 'ALS'
-        },
-        { new: true, runValidators: true }
-      );
-    });
-
-    test('should return 404 when ambulance does not exist', async () => {
-      const populate = jest.fn().mockResolvedValue(null);
-
-      mockAmbulanceFindOneAndUpdate.mockReturnValue({ populate });
-
-      await expect(
-        ambulanceService.updateAmbulance(
-          '507f1f77bcf86cd799439011',
-          { category: 'ALS' }
-        )
-      ).rejects.toMatchObject({
-        statusCode: 404
-      });
+      ).rejects.toMatchObject({ statusCode: 403 });
     });
   });
 
-  describe('updateAmbulanceStatus', () => {
-    test('should update ambulance status successfully', async () => {
-      const ambulance = {
-        vehicleNumber: 'MH12AB1234',
-        status: AMBULANCE_STATUSES.ON_TRIP
-      };
 
-      mockAmbulanceFindOneAndUpdate.mockResolvedValue(ambulance);
+  describe('updateOperationalStatus', () => {
+    test('maintenance makes an ambulance unavailable', async () => {
+      const session = mockTransaction();
+      const ambulance = makeAmbulance();
 
-      const result = await ambulanceService.updateAmbulanceStatus(
-        '507f1f77bcf86cd799439011',
-        AMBULANCE_STATUSES.ON_TRIP
-      );
-
-      expect(mockAmbulanceFindOneAndUpdate).toHaveBeenCalledWith(
-        {
-          _id: '507f1f77bcf86cd799439011',
-          isActive: true
-        },
-        { status: AMBULANCE_STATUSES.ON_TRIP },
-        { new: true, runValidators: true }
-      );
-
-      expect(result).toEqual(ambulance);
-    });
-
-    test('should reject an invalid status', async () => {
-      await expect(
-        ambulanceService.updateAmbulanceStatus(
-          '507f1f77bcf86cd799439011',
-          'INVALID'
-        )
-      ).rejects.toMatchObject({
-        statusCode: 400
+      jest.spyOn(Ambulance, 'findById').mockReturnValue({
+        session: jest.fn().mockResolvedValue(ambulance)
       });
 
-      expect(mockAmbulanceFindOneAndUpdate).not.toHaveBeenCalled();
+      jest.spyOn(Booking, 'exists').mockReturnValue({
+        session: jest.fn().mockResolvedValue(null)
+      });
+
+      await ambulanceService.updateOperationalStatus(
+        ambulanceId, admin, 'MAINTENANCE'
+      );
+
+      expect(ambulance.operationalStatus).toBe('MAINTENANCE');
+      expect(ambulance.availabilityStatus).toBe('UNAVAILABLE');
+      expect(ambulance.save).toHaveBeenCalledWith({ session });
+      expect(session.endSession).toHaveBeenCalled();
     });
 
-    test('should return 404 when ambulance does not exist', async () => {
-      mockAmbulanceFindOneAndUpdate.mockResolvedValue(null);
+    test('blocks status changes during active bookings', async () => {
+      mockTransaction();
+      const ambulance = makeAmbulance();
+
+      jest.spyOn(Ambulance, 'findById').mockReturnValue({
+        session: jest.fn().mockResolvedValue(ambulance)
+      });
+
+      jest.spyOn(Booking, 'exists').mockReturnValue({
+        session: jest.fn().mockResolvedValue({
+          _id: new mongoose.Types.ObjectId()
+        })
+      });
 
       await expect(
-        ambulanceService.updateAmbulanceStatus(
-          '507f1f77bcf86cd799439011',
-          AMBULANCE_STATUSES.ON_TRIP
+        ambulanceService.updateOperationalStatus(
+          ambulanceId, admin, 'MAINTENANCE'
         )
-      ).rejects.toMatchObject({
-        statusCode: 404
+      ).rejects.toMatchObject({ statusCode: 409 });
+
+      expect(ambulance.save).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('updateAvailability', () => {
+    test('rejects manual reservation', async () => {
+      await expect(
+        ambulanceService.updateAvailability(
+          ambulanceId, admin, 'RESERVED'
+        )
+      ).rejects.toMatchObject({ statusCode: 409 });
+    });
+
+    test('rejects availability changes by an unassigned driver', async () => {
+      mockTransaction();
+
+      jest.spyOn(Ambulance, 'findById').mockReturnValue({
+        session: jest.fn().mockResolvedValue(
+          makeAmbulance({ assignedDriver: driverId })
+        )
       });
+
+      jest.spyOn(Driver, 'findOne').mockReturnValue({
+        session: jest.fn().mockResolvedValue({
+          _id: new mongoose.Types.ObjectId()
+        })
+      });
+
+      await expect(
+        ambulanceService.updateAvailability(
+          ambulanceId,
+          { _id: new mongoose.Types.ObjectId(), role: 'DRIVER' },
+          'UNAVAILABLE'
+        )
+      ).rejects.toMatchObject({ statusCode: 403 });
+    });
+  });
+
+  describe('activateAmbulance', () => {
+    test('activates an eligible ambulance safely', async () => {
+      const session = mockTransaction();
+      const ambulance = makeAmbulance({
+        isActive: false,
+        availabilityStatus: 'UNAVAILABLE'
+      });
+
+      jest.spyOn(Ambulance, 'findById').mockReturnValue({
+        session: jest.fn().mockResolvedValue(ambulance)
+      });
+
+      jest.spyOn(Hospital, 'findById').mockReturnValue({
+        select: jest.fn().mockReturnValue({
+          session: jest.fn().mockResolvedValue(hospital)
+        })
+      });
+
+      jest.spyOn(Booking, 'exists').mockReturnValue({
+        session: jest.fn().mockResolvedValue(null)
+      });
+
+      await ambulanceService.activateAmbulance(ambulanceId, admin);
+
+      expect(ambulance.isActive).toBe(true);
+      expect(ambulance.availabilityStatus).toBe('UNAVAILABLE');
+      expect(ambulance.save).toHaveBeenCalledWith({ session });
     });
   });
 
   describe('deactivateAmbulance', () => {
-    test('should deactivate an ambulance successfully', async () => {
-      const ambulance = {
-        vehicleNumber: 'MH12AB1234',
-        isActive: false,
-        status: AMBULANCE_STATUSES.MAINTENANCE
-      };
+    test('deactivates an ambulance and makes it unavailable', async () => {
+      const session = mockTransaction();
+      const ambulance = makeAmbulance();
 
-      mockAmbulanceFindOneAndUpdate.mockResolvedValue(ambulance);
+      jest.spyOn(Ambulance, 'findById').mockReturnValue({
+        session: jest.fn().mockResolvedValue(ambulance)
+      });
 
-      const result = await ambulanceService.deactivateAmbulance(
-        '507f1f77bcf86cd799439011'
-      );
+      jest.spyOn(Booking, 'exists').mockReturnValue({
+        session: jest.fn().mockResolvedValue(null)
+      });
 
-      expect(mockAmbulanceFindOneAndUpdate).toHaveBeenCalledWith(
-        {
-          _id: '507f1f77bcf86cd799439011',
-          isActive: true
-        },
-        {
-          isActive: false,
-          status: AMBULANCE_STATUSES.MAINTENANCE
-        },
-        { new: true }
-      );
+      await ambulanceService.deactivateAmbulance(ambulanceId, admin);
 
-      expect(result).toEqual(ambulance);
+      expect(ambulance.isActive).toBe(false);
+      expect(ambulance.availabilityStatus).toBe('UNAVAILABLE');
+      expect(ambulance.save).toHaveBeenCalledWith({ session });
     });
 
-    test('should reject an invalid ambulance ID', async () => {
-      await expect(
-        ambulanceService.deactivateAmbulance('invalid-id')
-      ).rejects.toMatchObject({
-        statusCode: 400
-      });
-    });
+    test('blocks deactivation during an active booking', async () => {
+      mockTransaction();
+      const ambulance = makeAmbulance();
 
-    test('should return 404 when ambulance is already deactivated', async () => {
-      mockAmbulanceFindOneAndUpdate.mockResolvedValue(null);
+      jest.spyOn(Ambulance, 'findById').mockReturnValue({
+        session: jest.fn().mockResolvedValue(ambulance)
+      });
+
+      jest.spyOn(Booking, 'exists').mockReturnValue({
+        session: jest.fn().mockResolvedValue({
+          _id: new mongoose.Types.ObjectId()
+        })
+      });
 
       await expect(
-        ambulanceService.deactivateAmbulance(
-          '507f1f77bcf86cd799439011'
-        )
-      ).rejects.toMatchObject({
-        statusCode: 404
-      });
+        ambulanceService.deactivateAmbulance(ambulanceId, admin)
+      ).rejects.toMatchObject({ statusCode: 409 });
+
+      expect(ambulance.save).not.toHaveBeenCalled();
     });
   });
+
+
+  describe('deleteAmbulance', () => {
+    test('rejects permanent deletion by hospital users', async () => {
+      await expect(
+        ambulanceService.deleteAmbulance(ambulanceId, hospitalUser)
+      ).rejects.toMatchObject({ statusCode: 403 });
+    });
+
+    test('blocks permanent deletion of an active ambulance', async () => {
+      mockTransaction();
+
+      jest.spyOn(Ambulance, 'findById').mockReturnValue({
+        session: jest.fn().mockResolvedValue(makeAmbulance())
+      });
+
+      await expect(
+        ambulanceService.deleteAmbulance(ambulanceId, admin)
+      ).rejects.toMatchObject({ statusCode: 409 });
+    });
+
+    test('blocks deletion when booking history exists', async () => {
+      mockTransaction();
+
+      const ambulance = makeAmbulance({
+        isActive: false,
+        availabilityStatus: 'UNAVAILABLE'
+      });
+
+      jest.spyOn(Ambulance, 'findById').mockReturnValue({
+        session: jest.fn().mockResolvedValue(ambulance)
+      });
+
+      jest.spyOn(Booking, 'exists').mockReturnValue({
+        session: jest.fn().mockResolvedValue({
+          _id: new mongoose.Types.ObjectId()
+        })
+      });
+
+      await expect(
+        ambulanceService.deleteAmbulance(ambulanceId, admin)
+      ).rejects.toMatchObject({ statusCode: 409 });
+     });
+  });
 });
+});
+
+describe('Ambulance Vehicle Specifications and Search', () => {
+  const specifications = {
+    vehicleModel: 'Traveller',
+    manufacturer: 'Force Motors',
+    manufacturingYear: 2024,
+    seatingCapacity: 5
+  };
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  test('registers an ambulance with vehicle specifications', async () => {
+    mockHospital();
+
+    const create = jest.spyOn(Ambulance, 'create')
+      .mockImplementation(async (fields) => new Ambulance(fields));
+
+    const result = await ambulanceService.registerAmbulance(admin, {
+      ...input,
+      ...specifications
+    });
+
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining(specifications)
+    );
+
+    expect(result).toMatchObject(specifications);
+  });
+
+  test('returns vehicle specifications in ambulance details', async () => {
+    const ambulance = makeAmbulance(specifications);
+
+    jest.spyOn(Ambulance, 'findById')
+      .mockResolvedValue(ambulance);
+
+    const result = await ambulanceService.getAmbulance(
+      ambulanceId,
+      admin
+    );
+
+    expect(result).toMatchObject(specifications);
+  });
+
+  test('updates vehicle specifications', async () => {
+    const session = mockTransaction();
+    const ambulance = makeAmbulance();
+
+    jest.spyOn(Ambulance, 'findById')
+      .mockResolvedValueOnce(ambulance)
+      .mockReturnValueOnce({
+        session: jest.fn().mockResolvedValue(ambulance)
+      });
+
+    jest.spyOn(Booking, 'exists').mockReturnValue({
+      session: jest.fn().mockResolvedValue(null)
+    });
+
+    const result = await ambulanceService.updateAmbulance(
+      ambulanceId,
+      admin,
+      specifications
+    );
+
+    expect(ambulance).toMatchObject(specifications);
+    expect(result).toMatchObject(specifications);
+    expect(ambulance.save).toHaveBeenCalled();
+    expect(session.endSession).toHaveBeenCalled();
+  });
+
+    test('supports registration number search for administrators', async () => {
+    const populate = jest.fn().mockResolvedValue([]);
+    const limit = jest.fn().mockReturnValue({ populate });
+    const skip = jest.fn().mockReturnValue({ limit });
+    const sort = jest.fn().mockReturnValue({ skip });
+
+    const find = jest.spyOn(Ambulance, 'find')
+      .mockReturnValue({ sort });
+
+    jest.spyOn(Ambulance, 'countDocuments')
+      .mockResolvedValue(0);
+
+    await ambulanceService.listAmbulances(admin, {
+      registrationNumber: 'MH12'
+    });
+
+    expect(find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        registrationNumber: {
+          $regex: 'MH12',
+          $options: 'i'
+        }
+      })
+    );
+
+    const searchFilter = find.mock.calls[0][0].registrationNumber;
+    const filter = new RegExp(searchFilter.$regex, searchFilter.$options);
+
+    expect(filter.test('MH12AB1234')).toBe(true);
+    expect(filter.test('mh12ab1234')).toBe(true);
+    expect(filter.test('MH14AB1234')).toBe(false);
+  });
+  test('rejects registration number search by public users', async () => {
+    await expect(
+      ambulanceService.listAmbulances(null, {
+        registrationNumber: 'MH12'
+      })
+    ).rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  test('includes vehicle specifications in nearby search results', async () => {
+    const aggregate = jest.spyOn(Ambulance, 'aggregate')
+      .mockResolvedValue([{
+        items: [{
+          _id: ambulanceId,
+          category: 'BLS',
+          ...specifications,
+          facilities: ['OXYGEN'],
+          distanceKm: 3.2,
+          operationalStatus: 'READY',
+          availabilityStatus: 'AVAILABLE',
+          hospital: {
+            _id: hospitalId,
+            name: 'Test Hospital'
+          }
+        }],
+        count: [{ total: 1 }]
+      }]);
+
+    const result = await ambulanceService.searchNearbyAmbulances({
+      latitude: 18.5204,
+      longitude: 73.8567,
+      radiusKm: 10
+    });
+
+    const pipeline = aggregate.mock.calls[0][0];
+
+    expect(pipeline).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          $project: expect.objectContaining({
+            vehicleModel: 1,
+            manufacturer: 1,
+            manufacturingYear: 1,
+            seatingCapacity: 1
+          })
+        })
+      ])
+    );
+
+    expect(result.items[0]).toMatchObject(specifications);
+    expect(result.items[0].registrationNumber).toBeUndefined();
+  });
+    });

@@ -43,6 +43,19 @@ const resolvedQuery = (value) => ({
   then(resolve, reject) { return Promise.resolve(value).then(resolve, reject); }
 });
 
+const mockTransaction = () => {
+  const session = {
+    withTransaction: jest.fn(async (work) => work(session)),
+    endSession: jest.fn().mockResolvedValue(undefined)
+  };
+
+  jest.spyOn(mongoose, 'startSession').mockResolvedValue(session);
+  return session;
+};
+
+const sessionQuery = (value) => ({
+  session: jest.fn().mockResolvedValue(value)
+});
 describe('Ambulance management service', () => {
   afterEach(() => jest.restoreAllMocks());
 
@@ -106,16 +119,29 @@ describe('Ambulance management service', () => {
     const find = jest.spyOn(Ambulance, 'find').mockReturnValue(query);
     jest.spyOn(Ambulance, 'countDocuments').mockResolvedValue(1);
     jest.spyOn(Hospital, 'distinct').mockResolvedValue([hospitalId]);
+    jest.spyOn(Driver, 'aggregate').mockResolvedValue([
+  {
+    _id: driverId,
+    assignedAmbulance: ambulanceId
+  }
+]);
 
     const result = await ambulanceService.listAmbulances(null, { category: 'BLS', facility: 'OXYGEN' });
 
     expect(find.mock.calls[0][0]).toMatchObject({
-      category: 'BLS',
-      facilities: { $all: ['OXYGEN'] },
-      isActive: true,
-      operationalStatus: 'READY',
-      availabilityStatus: 'AVAILABLE'
-    });
+  category: 'BLS',
+  facilities: { $all: ['OXYGEN'] },
+  isActive: true,
+  operationalStatus: 'READY',
+  availabilityStatus: 'AVAILABLE',
+  hospital: { $in: [hospitalId] },
+  $or: [
+    {
+      _id: ambulanceId,
+      assignedDriver: driverId
+    }
+  ]
+});
     expect(result.items[0]).toMatchObject({ category: 'BLS', hospital: { name: 'City Hospital' } });
     expect(result.items[0]).not.toHaveProperty('registrationNumber');
     expect(result.items[0]).not.toHaveProperty('assignedDriverId');
@@ -164,10 +190,15 @@ describe('Ambulance management service', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
-  test('operational status cannot change while an active Booking reserves the Ambulance', async () => {
+   test('operational status cannot change while an active Booking reserves the Ambulance', async () => {
+    mockTransaction();
     const ambulance = readyAmbulance();
-    jest.spyOn(Ambulance, 'findById').mockResolvedValue(ambulance);
-    jest.spyOn(Booking, 'exists').mockResolvedValue({ _id: new mongoose.Types.ObjectId() });
+
+    jest.spyOn(Ambulance, 'findById').mockReturnValue(sessionQuery(ambulance));
+    jest.spyOn(Booking, 'exists').mockReturnValue(
+      sessionQuery({ _id: new mongoose.Types.ObjectId() })
+    );
+
     const save = jest.spyOn(ambulance, 'save');
 
     await expect(ambulanceService.updateOperationalStatus(
@@ -175,45 +206,67 @@ describe('Ambulance management service', () => {
       { role: USER_ROLES.ADMIN },
       AMBULANCE_OPERATIONAL_STATUS.MAINTENANCE
     )).rejects.toMatchObject({ statusCode: 409 });
+
     expect(save).not.toHaveBeenCalled();
   });
 
   test('valid operational transition returns the Ambulance to READY but keeps it unavailable', async () => {
+    const session = mockTransaction();
     const ambulance = readyAmbulance({
       operationalStatus: AMBULANCE_OPERATIONAL_STATUS.MAINTENANCE,
       availabilityStatus: AMBULANCE_AVAILABILITY_STATUS.UNAVAILABLE
     });
-    jest.spyOn(Ambulance, 'findById').mockResolvedValue(ambulance);
-    jest.spyOn(Booking, 'exists').mockResolvedValue(null);
+
+    jest.spyOn(Ambulance, 'findById').mockReturnValue(sessionQuery(ambulance));
+    jest.spyOn(Booking, 'exists').mockReturnValue(sessionQuery(null));
     jest.spyOn(ambulance, 'save').mockResolvedValue(ambulance);
 
-    await ambulanceService.updateOperationalStatus(ambulanceId, { role: USER_ROLES.ADMIN }, AMBULANCE_OPERATIONAL_STATUS.READY);
+    await ambulanceService.updateOperationalStatus(
+      ambulanceId,
+      { role: USER_ROLES.ADMIN },
+      AMBULANCE_OPERATIONAL_STATUS.READY
+    );
+
     expect(ambulance.operationalStatus).toBe(AMBULANCE_OPERATIONAL_STATUS.READY);
     expect(ambulance.availabilityStatus).toBe(AMBULANCE_AVAILABILITY_STATUS.UNAVAILABLE);
+    expect(ambulance.save).toHaveBeenCalledWith({ session });
   });
 
   test('deactivation is soft and refuses active reservations', async () => {
+    const session = mockTransaction();
     const ambulance = readyAmbulance();
-    jest.spyOn(Ambulance, 'findById').mockResolvedValue(ambulance);
-    jest.spyOn(Booking, 'exists').mockResolvedValue(null);
+
+    jest.spyOn(Ambulance, 'findById').mockReturnValue(sessionQuery(ambulance));
+    jest.spyOn(Booking, 'exists').mockReturnValue(sessionQuery(null));
     jest.spyOn(ambulance, 'save').mockResolvedValue(ambulance);
 
-    const result = await ambulanceService.deactivateAmbulance(ambulanceId, { role: USER_ROLES.ADMIN });
+    const result = await ambulanceService.deactivateAmbulance(
+      ambulanceId,
+      { role: USER_ROLES.ADMIN }
+    );
+
     expect(ambulance.isActive).toBe(false);
     expect(ambulance.availabilityStatus).toBe(AMBULANCE_AVAILABILITY_STATUS.UNAVAILABLE);
+    expect(ambulance.save).toHaveBeenCalledWith({ session });
     expect(result).not.toHaveProperty('password');
   });
 
   test('manual availability cannot create RESERVED state or override a reservation', async () => {
     const ambulance = readyAmbulance();
-    jest.spyOn(Ambulance, 'findById').mockResolvedValue(ambulance);
+
     await expect(ambulanceService.updateAvailability(
       ambulanceId,
       { role: USER_ROLES.ADMIN },
       AMBULANCE_AVAILABILITY_STATUS.RESERVED
     )).rejects.toMatchObject({ statusCode: 409 });
 
-    jest.spyOn(Booking, 'exists').mockResolvedValue({ _id: new mongoose.Types.ObjectId() });
+    mockTransaction();
+
+    jest.spyOn(Ambulance, 'findById').mockReturnValue(sessionQuery(ambulance));
+    jest.spyOn(Booking, 'exists').mockReturnValue(
+      sessionQuery({ _id: new mongoose.Types.ObjectId() })
+    );
+
     await expect(ambulanceService.updateAvailability(
       ambulanceId,
       { role: USER_ROLES.ADMIN },
@@ -222,10 +275,12 @@ describe('Ambulance management service', () => {
   });
 
   test('assigned Driver can change availability only for their own Ambulance', async () => {
+    const session = mockTransaction();
     const ambulance = readyAmbulance();
-    jest.spyOn(Ambulance, 'findById').mockResolvedValue(ambulance);
-    jest.spyOn(Driver, 'findOne').mockResolvedValue({ _id: driverId });
-    jest.spyOn(Booking, 'exists').mockResolvedValue(null);
+
+    jest.spyOn(Ambulance, 'findById').mockReturnValue(sessionQuery(ambulance));
+    jest.spyOn(Driver, 'findOne').mockReturnValue(sessionQuery({ _id: driverId }));
+    jest.spyOn(Booking, 'exists').mockReturnValue(sessionQuery(null));
     jest.spyOn(ambulance, 'save').mockResolvedValue(ambulance);
 
     const result = await ambulanceService.updateAvailability(
@@ -233,10 +288,11 @@ describe('Ambulance management service', () => {
       { _id: driverUserId, role: USER_ROLES.DRIVER },
       AMBULANCE_AVAILABILITY_STATUS.UNAVAILABLE
     );
+
     expect(result).not.toHaveProperty('registrationNumber');
     expect(ambulance.availabilityStatus).toBe(AMBULANCE_AVAILABILITY_STATUS.UNAVAILABLE);
+    expect(ambulance.save).toHaveBeenCalledWith({ session });
   });
-
   test('assignment writes require transaction support and verify Driver eligibility', async () => {
     const hospital = activeHospital();
     const driver = new Driver({
@@ -250,7 +306,7 @@ describe('Ambulance management service', () => {
     jest.spyOn(mongoose, 'startSession').mockResolvedValue(session);
     jest.spyOn(Hospital, 'findById').mockReturnValue({ select: jest.fn().mockResolvedValue(hospital) });
     jest.spyOn(Driver, 'findById').mockReturnValue(resolvedQuery(driver));
-    jest.spyOn(User, 'findById').mockReturnValue(resolvedQuery({ isActive: true }));
+    jest.spyOn(User, 'findById').mockReturnValue(resolvedQuery({ isActive: true, isVerified: true }));
     const updateDriver = jest.spyOn(Driver, 'findOneAndUpdate').mockResolvedValue(driver);
     jest.spyOn(Ambulance.prototype, 'save').mockImplementation(async function save() { return this; });
 

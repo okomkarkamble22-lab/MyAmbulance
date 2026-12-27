@@ -43,7 +43,27 @@ export const deactivateAmbulance = async (request, response) => {
   const ambulance = await ambulanceService.deactivateAmbulance(request.params.ambulanceId, request.user);
   return response.json(new ApiResponse({ ambulance }, 'Ambulance deactivated'));
 };
+export const activateAmbulance = async (request, response) => {
+  const ambulance = await ambulanceService.activateAmbulance(
+    request.params.ambulanceId,
+    request.user
+  );
 
+  return response.json(
+    new ApiResponse({ ambulance }, 'Ambulance activated')
+  );
+};
+
+export const deleteAmbulance = async (request, response) => {
+  const result = await ambulanceService.deleteAmbulance(
+    request.params.ambulanceId,
+    request.user
+  );
+
+  return response.json(
+    new ApiResponse(result, 'Ambulance permanently deleted')
+  );
+};
 export default {
   createAmbulance,
   listAmbulances,
@@ -52,5 +72,7 @@ export default {
   updateAmbulance,
   updateOperationalStatus,
   updateAvailability,
-  deactivateAmbulance
+  activateAmbulance,
+  deactivateAmbulance,
+  deleteAmbulance
 };
