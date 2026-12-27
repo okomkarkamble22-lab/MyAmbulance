@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../services/api.js';
 import { useAuth } from '../../context/AuthContext.jsx';
-import { Activity, Ambulance, ArrowRight, BadgeCheck, BriefcaseMedical, HeartPulse, MapPin, Menu, Navigation, Phone, Search, ShieldCheck, Stethoscope, Users, Wind, X, Zap } from 'lucide-react';
+import { Activity, Ambulance, ArrowRight, BadgeCheck, BriefcaseMedical, ChevronDown, HeartPulse, MapPin, Menu, Navigation, Phone, Search, ShieldCheck, Stethoscope, Users, Wind, X, Zap } from 'lucide-react';
 import ambulanceImage from '../../assets/login/page-ambulance.png';
 import brandLogo from '../../images/myambulance-logo.png';
 import './Homepage.css';
@@ -132,13 +132,24 @@ const Homepage = () => {
       <section className="hp-hero" id="home">
         <div className="hp-container hp-hero-grid">
           <div className="hp-hero-copy">
-            <p className="hp-hero-kicker">Your trusted ambulance booking platform</p>
-            <h1>Emergency? Help Is<br />Just <em>One Click Away.</em></h1>
-            <p className="hp-hero-description">Find nearby ambulances, choose the right medical facilities, and get connected with emergency transportation when every second matters.</p>
-            <div className="hp-hero-actions"><a className="hp-button hp-button-primary" href="#booking">Book an Ambulance <ArrowRight size={19} /></a><a className="hp-button hp-button-outline" href="#ambulance-types">Explore Services</a></div>
-            <div className="hp-trust-row"><span><MapPin />Enter a pickup location</span><span><Ambulance />Choose a care level</span><span><BriefcaseMedical />Set care preferences</span></div>
+            <div className="hp-hero-kicker"><ShieldCheck size={20} />Trusted. Fast. Reliable.</div>
+            <h1>Emergency? Help Is<br />Just <em>One Click</em> <span>Away.</span><i className="hp-hero-spark" aria-hidden="true">⌁</i></h1>
+            <p className="hp-hero-description">Find nearby ambulances, choose the right medical facilities,<br className="hp-desktop-break" /> and get connected with emergency transportation instantly.</p>
+            <form className="hp-hero-search" onSubmit={submitBooking} aria-label="Find an ambulance">
+              <button type="button" className="hp-hero-search-field" onClick={requestPickupLocation}>
+                <MapPin size={23} /><span>{form.pickup || 'Enter a pickup location'}</span><ChevronDown size={18} />
+              </button>
+              <span className="hp-hero-search-divider" aria-hidden="true" />
+              <label className="hp-hero-search-field hp-hero-search-select">
+                <BriefcaseMedical size={23} /><select value={form.type} onChange={(event) => setForm({ ...form, type: event.target.value })} aria-label="Choose a care level">{ambulanceTypes.map((type) => <option value={type.code} key={type.code}>{type.name}</option>)}</select><ChevronDown size={18} />
+              </label>
+              <button className="hp-button hp-button-primary hp-hero-find" type="submit"><Search size={23} />Find Ambulance</button>
+            </form>
+            {bookingMessage && <p className="hp-hero-feedback" role="status">{bookingMessage}</p>}
+            <div className="hp-trust-row"><span><Zap /> <b>Fast Booking</b><small>in Seconds</small></span><i aria-hidden="true" /><span><ShieldCheck /><b>Trusted Partners</b><small>&amp; Verified Services</small></span><i aria-hidden="true" /><span><BadgeCheck /><b>24/7 Support</b><small>Always Here</small></span></div>
+            <div className="hp-hero-stats"><span><Users size={31} /><b>50K+<small>Happy Users</small></b></span><i aria-hidden="true" /><span><span className="hp-star">★</span><b>4.7/5<small>User Rating</small></b></span></div>
           </div>
-          <div className="hp-hero-visual"><img src={ambulanceImage} alt="Ambulance outside a medical facility" /></div>
+          <div className="hp-hero-visual"><div className="hp-hero-pin"><MapPin size={42} fill="currentColor" /></div><div className="hp-hero-route" aria-hidden="true" /><img src={ambulanceImage} alt="Ambulance outside a medical facility" /></div>
         </div>
         <div className="hp-container hp-booking-wrap" id="booking"><div className="hp-booking-tab"><Ambulance size={19} />Book Your Ambulance</div>
           <form className="hp-booking" onSubmit={submitBooking}>

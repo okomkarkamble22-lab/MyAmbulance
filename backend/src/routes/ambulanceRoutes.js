@@ -18,6 +18,7 @@ import {
   ambulanceListValidator,
   ambulanceSearchExact,
   ambulanceSearchValidator,
+  availableAmbulanceQueryValidator,
   ambulanceStatusExact,
   ambulanceStatusValidator,
   ambulanceUpdateExact,
@@ -29,6 +30,7 @@ const managers = roleMiddleware(USER_ROLES.HOSPITAL, USER_ROLES.ADMIN);
 
 router.get('/', optionalAuthMiddleware, ambulanceListValidator, ambulanceListExact, validateMiddleware, asyncHandler(ambulanceController.listAmbulances));
 router.get('/search', ambulanceSearchValidator, ambulanceSearchExact, validateMiddleware, asyncHandler(ambulanceController.searchNearbyAmbulances));
+router.get('/available', availableAmbulanceQueryValidator, validateMiddleware, asyncHandler(ambulanceController.getAvailableAmbulances));
 router.post('/', originProtection, authMiddleware, managers, ambulanceCreateValidator, ambulanceCreateExact, validateMiddleware, asyncHandler(ambulanceController.createAmbulance));
 router.patch('/:ambulanceId/status', originProtection, authMiddleware, managers, ambulanceIdValidator, ambulanceIdExact, ambulanceStatusValidator, ambulanceStatusExact, validateMiddleware, asyncHandler(ambulanceController.updateOperationalStatus));
 router.patch('/:ambulanceId/availability', originProtection, authMiddleware, roleMiddleware(USER_ROLES.HOSPITAL, USER_ROLES.ADMIN, USER_ROLES.DRIVER), ambulanceIdValidator, ambulanceIdExact, ambulanceAvailabilityValidator, ambulanceAvailabilityExact, validateMiddleware, asyncHandler(ambulanceController.updateAvailability));

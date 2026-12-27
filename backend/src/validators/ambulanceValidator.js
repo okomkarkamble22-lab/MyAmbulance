@@ -35,6 +35,33 @@ export const ambulanceListValidator = [
   query('limit').optional().isInt({ min: 1, max: 100 }).toInt()
 ];
 
+// Backwards-compatible names retained for consumers of the original public
+// ambulance API. New routes use the explicit list/search validators above.
+export const ambulanceQueryValidator = [
+  query('page').optional().isInt({ min: 1, max: 100000 }).toInt(),
+  query('limit').optional().isInt({ min: 1, max: 100 }).toInt(),
+  query('sortBy').optional().isIn(['createdAt', 'vehicleNumber', 'registrationNumber', 'category', 'status', 'operationalStatus']),
+  query('sortOrder').optional().isIn(['asc', 'desc']),
+  query('category').optional().isIn(AMBULANCE_CATEGORIES),
+  query('status').optional().isIn(['AVAILABLE', 'ON_TRIP', 'MAINTENANCE']),
+  query('hospital').optional().isMongoId()
+];
+
+export const availableAmbulanceQueryValidator = [
+  query().custom((_, { req }) => {
+    const hasLongitude = req.query.longitude !== undefined;
+    const hasLatitude = req.query.latitude !== undefined;
+    if (hasLongitude !== hasLatitude) throw new Error('longitude and latitude must be provided together');
+    if (req.query.maxDistance !== undefined && !hasLongitude) throw new Error('coordinates are required with maxDistance');
+    return true;
+  }),
+  query('category').optional().isIn(AMBULANCE_CATEGORIES),
+  query('hospital').optional().isMongoId(),
+  query('longitude').optional().isFloat({ min: -180, max: 180 }).toFloat(),
+  query('latitude').optional().isFloat({ min: -90, max: 90 }).toFloat(),
+  query('maxDistance').optional().isFloat({ gt: 0 }).toFloat()
+];
+
 export const ambulanceSearchValidator = [
   query('latitude').isFloat({ min: -90, max: 90 }).toFloat(),
   query('longitude').isFloat({ min: -180, max: 180 }).toFloat(),

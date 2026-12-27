@@ -2,13 +2,27 @@ import mongoose from 'mongoose';
 import Hospital from './Hospital.js';
 import Driver from './Driver.js';
 import {
-  AMBULANCE_CATEGORIES,
+  AMBULANCE_CATEGORIES as AMBULANCE_CATEGORY_VALUES,
   AMBULANCE_FACILITIES,
   AMBULANCE_OPERATIONAL_STATUS,
   AMBULANCE_OPERATIONAL_STATUSES,
   AMBULANCE_AVAILABILITY_STATUS,
   AMBULANCE_AVAILABILITY_STATUSES
 } from '../utils/constants.js';
+
+// Named compatibility exports for older integrations. The persisted schema
+// continues to use the canonical values from utils/constants.js.
+export const AMBULANCE_CATEGORIES = Object.freeze({
+  BLS: 'BLS',
+  ALS: 'ALS',
+  ICU: 'ICU',
+  NEONATAL: 'NEONATAL'
+});
+export const AMBULANCE_STATUSES = Object.freeze({
+  AVAILABLE: 'AVAILABLE',
+  ON_TRIP: 'ON_TRIP',
+  MAINTENANCE: 'MAINTENANCE'
+});
 
 const ambulanceSchema = new mongoose.Schema({
   registrationNumber: {
@@ -36,7 +50,7 @@ const ambulanceSchema = new mongoose.Schema({
       message: 'Assigned Driver does not exist'
     }
   },
-  category: { type: String, enum: AMBULANCE_CATEGORIES, required: true },
+  category: { type: String, enum: AMBULANCE_CATEGORY_VALUES, required: true },
   facilities: {
     type: [{ type: String, enum: AMBULANCE_FACILITIES }],
     default: [],
