@@ -171,8 +171,16 @@ const toAmbulanceResponse = (ambulance, management = false) => {
   if (management) {
     result.registrationNumber = ambulance.registrationNumber;
     result.isActive = ambulance.isActive;
-    result.assignedDriverId = ambulance.assignedDriver
+        result.assignedDriverId = ambulance.assignedDriver
       ? String(idOf(ambulance.assignedDriver))
+      : null;
+
+    result.assignedDriver = ambulance.assignedDriver?.displayName
+      ? {
+          displayName: ambulance.assignedDriver.displayName,
+          experienceYears: ambulance.assignedDriver.experienceYears,
+          employmentStatus: ambulance.assignedDriver.employmentStatus
+        }
       : null;
     result.createdAt = ambulance.createdAt;
     result.updatedAt = ambulance.updatedAt;
@@ -446,10 +454,16 @@ export const listAmbulances = async (user, filters = {}) => {
       .sort({ createdAt: -1, _id: -1 })
       .skip((page - 1) * limit)
       .limit(limit)
-      .populate(
-        'hospital',
-        'name address city latitude longitude'
-      ),
+                  .populate([
+        {
+          path: 'hospital',
+          select: 'name address city latitude longitude'
+        },
+        {
+          path: 'assignedDriver',
+          select: 'displayName experienceYears employmentStatus'
+        }
+      ]),
 
     Ambulance.countDocuments(criteria)
   ]);
