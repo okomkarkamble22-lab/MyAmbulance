@@ -31,6 +31,7 @@ const AdminDashboardPage = () => {
   const [fleetCategory, setFleetCategory] = useState('');
   const [fleetStatus, setFleetStatus] = useState('');
   const [fleetAvailability, setFleetAvailability] = useState('');
+  const [fleetHospital, setFleetHospital] = useState('');
   const [fleetLoading, setFleetLoading] = useState(false);
   const [fleetError, setFleetError] = useState('');
   const [fleetMessage, setFleetMessage] = useState('');
@@ -66,7 +67,6 @@ const [fleetSaving, setFleetSaving] = useState(false);
     });
 
     setAmbulances(data.data.items || []);
-    await loadFleet();
   } catch (requestError) {
     setFleetError(
       requestError.userMessage ||
@@ -90,7 +90,8 @@ const [fleetSaving, setFleetSaving] = useState(false);
       setHospitals(hospitalsRes.data.data.items || []);
       setDrivers(driversRes.data.data.items || []);
       setBookings(bookingsRes.data.data.items || []);
-      setState('ready');
+await loadFleet();
+setState('ready');
     } catch (requestError) {
       setError(messageOf(requestError, 'Admin dashboard could not be loaded.'));
       setState('error');
@@ -255,6 +256,32 @@ const toggleAmbulanceActivation = async (ambulance) => {
       requestError.userMessage ||
       requestError.response?.data?.message ||
       'Could not update ambulance activation.'
+    );
+  }
+};
+ const permanentlyDeleteAmbulance = async (ambulance) => {
+  const confirmed = window.confirm(
+    `Permanently delete ambulance ${ambulance.registrationNumber}? This action cannot be undone.`
+  );
+
+  if (!confirmed) return;
+
+  try {
+    setFleetError('');
+    setFleetMessage('');
+
+    await deleteAmbulance(ambulance.id);
+
+    setFleetMessage(
+      `Ambulance ${ambulance.registrationNumber} permanently deleted.`
+    );
+
+    await loadFleet();
+  } catch (requestError) {
+    setFleetError(
+      requestError.userMessage ||
+      requestError.response?.data?.message ||
+      'Could not permanently delete ambulance.'
     );
   }
 };
@@ -426,10 +453,11 @@ const toggleAmbulanceActivation = async (ambulance) => {
           registrationNumber: fleetSearch || undefined,
           category: fleetCategory || undefined,
           operationalStatus: fleetStatus || undefined,
-          availabilityStatus: fleetAvailability || undefined
+          availabilityStatus: fleetAvailability || undefined,
+          hospitalId: fleetHospital || undefined
         });
       }}
-      className="mt-5 grid gap-3 md:grid-cols-2 lg:grid-cols-5"
+      className="mt-5 grid gap-3 md:grid-cols-2 lg:grid-cols-6"
     >
       <input
         value={fleetSearch}
@@ -468,6 +496,18 @@ const toggleAmbulanceActivation = async (ambulance) => {
         <option value="">All availability</option>
         {['AVAILABLE', 'UNAVAILABLE', 'RESERVED'].map((value) => (
           <option key={value} value={value}>{value}</option>
+        ))}
+      </select>
+            <select
+        value={fleetHospital}
+        onChange={(event) => setFleetHospital(event.target.value)}
+        className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+      >
+        <option value="">All hospitals</option>
+        {hospitals.map((hospital) => (
+          <option key={hospital.id} value={hospital.id}>
+            {hospital.name}
+          </option>
         ))}
       </select>
 
@@ -705,6 +745,13 @@ const toggleAmbulanceActivation = async (ambulance) => {
               >
                 {ambulance.isActive ? 'Deactivate' : 'Activate'}
               </button>
+              <button
+  type="button"
+  onClick={() => permanentlyDeleteAmbulance(ambulance)}
+  className="rounded-lg border border-red-300 px-3 py-2 text-xs font-bold text-red-700"
+>
+  Delete permanently
+</button>
             </div>
           </article>
         ))}
