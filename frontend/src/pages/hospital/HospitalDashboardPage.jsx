@@ -7,6 +7,7 @@ import {
   listAmbulances,
   createAmbulance,
   updateAmbulance,
+  updateAmbulanceAvailability,
   updateAmbulanceStatus,
   activateAmbulance,
   deactivateAmbulance
@@ -224,7 +225,29 @@ const HospitalDashboardPage = () => {
       );
     }
   };
+   const changeAmbulanceAvailability = async (
+    ambulance,
+    availabilityStatus
+  ) => {
+    try {
+      setError('');
+      setMessage('');
 
+      await updateAmbulanceAvailability(
+        ambulance.id,
+        availabilityStatus
+      );
+
+      setMessage('Ambulance availability updated.');
+      await loadFleet();
+    } catch (requestError) {
+      setError(
+        requestError.userMessage ||
+        requestError.response?.data?.message ||
+        'Could not update ambulance availability.'
+      );
+    }
+  };
   const toggleAmbulanceActivation = async (ambulance) => {
     try {
       setError('');
@@ -551,11 +574,40 @@ const HospitalDashboardPage = () => {
                         <p className="mt-1 text-xs text-neutral-500">
                           Operational: {ambulance.operationalStatus}
                         </p>
+                                                <p className="mt-1 text-xs text-neutral-500">
+                          Driver: {ambulance.assignedDriver?.displayName || 'No driver assigned'}
+                          {ambulance.assignedDriver?.experienceYears != null &&
+                            ` | ${ambulance.assignedDriver.experienceYears} years experience`}
+                        </p>
 
                         <p className="mt-1 text-xs text-neutral-500">
                           Facilities: {ambulance.facilities?.join(', ') || 'None'}
                         </p>
+                                             {ambulance.availabilityStatus === 'AVAILABLE' && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              changeAmbulanceAvailability(ambulance, 'UNAVAILABLE')
+                            }
+                            className="mt-2 rounded-lg border border-neutral-300 px-3 py-2 text-xs font-bold"
+                          >
+                            Mark unavailable
+                          </button>
+                        )}
 
+                        {ambulance.availabilityStatus === 'UNAVAILABLE' &&
+                          ambulance.isActive &&
+                          ambulance.operationalStatus === 'READY' && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                changeAmbulanceAvailability(ambulance, 'AVAILABLE')
+                              }
+                              className="mt-2 rounded-lg border border-green-300 px-3 py-2 text-xs font-bold text-green-700"
+                            >
+                              Mark available
+                            </button>
+                          )}
                         <div className="mt-3 flex flex-wrap gap-2">
                           <button
                             type="button"
