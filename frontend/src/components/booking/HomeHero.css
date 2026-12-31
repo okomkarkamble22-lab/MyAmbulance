@@ -25,3 +25,16 @@
 
 @media(max-width:760px){.pune-hero-art:before{bottom:-170px}}
 
+/* Home composition: decision panel left, emergency vehicle panel right. */
+.pune-hero-inner { grid-template-rows: none; min-height: 480px; }
+.pune-hero-copy { min-width: 0; }
+.pune-hero-copy .pune-booking-bar { grid-column: auto; width: min(100%, 560px); grid-template-columns: 1fr 1fr; margin-top: 28px; }
+.pune-hero-copy .pune-booking-bar label { border: 0; border-bottom: 1px solid #ded9d1; padding: 0 0 10px; }
+.pune-hero-copy .pune-booking-bar .pune-search { grid-column: 1 / -1; background: #171717; }
+.pune-hero-copy .pune-booking-bar .pune-search:hover { background: #303030; }
+@media (max-width: 760px) {
+  .pune-hero-inner { min-height: 0; }
+  .pune-hero-copy .pune-booking-bar { width: 100%; grid-template-columns: 1fr; margin-top: 24px; }
+  .pune-hero-copy .pune-booking-bar .pune-search { grid-column: auto; }
+}
+
