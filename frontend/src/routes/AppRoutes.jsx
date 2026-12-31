@@ -27,7 +27,8 @@ import BookingDetailsPage from '../pages/patient/BookingDetailsPage.jsx';
 const AppRoutes = () => (
   <Routes>
     <Route element={<PublicLayout />}>
-      <Route path="/" element={<Homepage />} />
+      <Route path="/" element={<Homepage key="home" />} />
+      <Route path="/find-ambulance" element={<Homepage key="find" findAmbulance />} />
     </Route>
     <Route element={<AuthLayout />}>
       <Route path="/login" element={<Navigate to="/login/user" replace />} />

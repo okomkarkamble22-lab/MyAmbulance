@@ -103,7 +103,7 @@ const BookingPage = () => {
       : [...current.requiredFacilities, facility]
   }));
 
-  const useLocation = () => {
+  const useCurrentLocation = () => {
     if (!navigator.geolocation) {
       setError('This browser does not provide location access. Enter coordinates or pick a point on the map.');
       return;
@@ -369,7 +369,7 @@ const BookingPage = () => {
           </div>
           <button
             type="button"
-            onClick={useLocation}
+            onClick={useCurrentLocation}
             className="mt-3 inline-flex items-center gap-2 rounded-lg border border-red-200 px-3 py-2 text-sm font-bold text-[#B91C1C] hover:bg-red-50"
           >
             <LocateFixed size={16} /> Use my current location

@@ -53,6 +53,8 @@ export const updateDriverVerification = async (driverId, updates) => {
   if (updates.licenceVerificationStatus) driver.licenceVerificationStatus = updates.licenceVerificationStatus;
   if (updates.employmentStatus) driver.employmentStatus = updates.employmentStatus;
   await driver.save();
+  const approved = driver.licenceVerificationStatus === 'VERIFIED' && driver.employmentStatus === 'ACTIVE';
+  await User.updateOne({ _id: driver.user, role: 'DRIVER' }, { $set: { isActive: approved, isVerified: true } });
   return getDriverProfile(await User.findById(driver.user));
 };
 
