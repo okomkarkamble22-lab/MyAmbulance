@@ -23,12 +23,14 @@ import HospitalDashboardPage from '../pages/hospital/HospitalDashboardPage.jsx';
 import BookingPage from '../pages/patient/BookingPage.jsx';
 import BookingHistoryPage from '../pages/patient/BookingHistoryPage.jsx';
 import BookingDetailsPage from '../pages/patient/BookingDetailsPage.jsx';
+import AmbulanceDetailsPage from '../pages/public/AmbulanceDetailsPage.jsx';
 
 const AppRoutes = () => (
   <Routes>
     <Route element={<PublicLayout />}>
       <Route path="/" element={<Homepage key="home" />} />
       <Route path="/find-ambulance" element={<Homepage key="find" findAmbulance />} />
+      <Route path="/ambulance/:ambulanceId" element={<AmbulanceDetailsPage />} />
     </Route>
     <Route element={<AuthLayout />}>
       <Route path="/login" element={<Navigate to="/login/user" replace />} />
