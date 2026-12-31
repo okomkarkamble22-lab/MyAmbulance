@@ -1,22 +1,23 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { Activity, Ambulance, Building2, Users } from 'lucide-react';
 import DashboardShell from '../../components/dashboard/DashboardShell.jsx';
 import AdminLiveMonitor from '../../components/dashboard/AdminLiveMonitor.jsx';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
 import Loader from '../../components/common/Loader.jsx';
-import { getAdminOverview, listAdminDrivers, updateDriverVerification } from '../../services/admin.js';
+import { getAdminOverview, listAdminDrivers, listAdminUsers, updateDriverVerification, updateUserStatus } from '../../services/admin.js';
 import { approveHospital, listHospitals } from '../../services/hospital.js';
-import { listBookings } from '../../services/booking.js';
-import { useSocket } from '../../context/SocketContext.jsx';
 import {
   listAmbulances,
   createAmbulance,
   updateAmbulance,
   activateAmbulance,
   deactivateAmbulance,
+  deleteAmbulance,
   updateAmbulanceStatus,
   updateAmbulanceAvailability
 } from '../../services/ambulance.js';
+import { listBookings } from '../../services/booking.js';
+import { useSocket } from '../../context/SocketContext.jsx';
 
 const messageOf = (error, fallback) => error?.userMessage || error?.response?.data?.message || fallback;
 
@@ -26,6 +27,7 @@ const AdminDashboardPage = () => {
   const [hospitals, setHospitals] = useState([]);
   const [drivers, setDrivers] = useState([]);
   const [bookings, setBookings] = useState([]);
+  const [users, setUsers] = useState([]);
   const [ambulances, setAmbulances] = useState([]);
   const [fleetSearch, setFleetSearch] = useState('');
   const [fleetCategory, setFleetCategory] = useState('');
@@ -37,21 +39,22 @@ const AdminDashboardPage = () => {
   const [fleetMessage, setFleetMessage] = useState('');
   const [editingAmbulance, setEditingAmbulance] = useState(null);
   const [showAmbulanceForm, setShowAmbulanceForm] = useState(false);
-  const emptyAmbulanceForm = {
-  registrationNumber: '',
-  hospitalId: '',
-  category: 'BASIC',
-  assignedDriver: '',
-  vehicleModel: '',
-  manufacturer: '',
-  manufacturingYear: '',
-  seatingCapacity: '',
-  facilities: [],
-  description: ''
-};
 
-const [ambulanceForm, setAmbulanceForm] = useState(emptyAmbulanceForm);
-const [fleetSaving, setFleetSaving] = useState(false);
+  const emptyAmbulanceForm = {
+    registrationNumber: '',
+    hospitalId: '',
+    category: 'BASIC',
+    assignedDriver: '',
+    vehicleModel: '',
+    manufacturer: '',
+    manufacturingYear: '',
+    seatingCapacity: '',
+    facilities: [],
+    description: ''
+  };
+
+  const [ambulanceForm, setAmbulanceForm] = useState(emptyAmbulanceForm);
+  const [fleetSaving, setFleetSaving] = useState(false);
   const [bookingFilter, setBookingFilter] = useState('ALL');
   const [state, setState] = useState('loading');
   const [error, setError] = useState('');
@@ -78,26 +81,36 @@ const [fleetSaving, setFleetSaving] = useState(false);
   }
 };
   const load = async () => {
-    setState('loading');
-    try {
-      const [overviewRes, hospitalsRes, driversRes, bookingsRes] = await Promise.all([
-        getAdminOverview(),
-        listHospitals({ limit: 50 }),
-        listAdminDrivers(),
-        listBookings({ limit: 25 })
-      ]);
-      setOverview(overviewRes.data.data.overview);
-      setHospitals(hospitalsRes.data.data.items || []);
-      setDrivers(driversRes.data.data.items || []);
-      setBookings(bookingsRes.data.data.items || []);
-await loadFleet();
-setState('ready');
-    } catch (requestError) {
-      setError(messageOf(requestError, 'Admin dashboard could not be loaded.'));
-      setState('error');
-    }
-  };
+  setState('loading');
 
+  try {
+    const [
+      overviewRes,
+      hospitalsRes,
+      driversRes,
+      bookingsRes,
+      usersRes
+    ] = await Promise.all([
+      getAdminOverview(),
+      listHospitals({ limit: 50 }),
+      listAdminDrivers(),
+      listBookings({ limit: 25 }),
+      listAdminUsers({ limit: 50 })
+    ]);
+
+    setOverview(overviewRes.data.data.overview);
+    setHospitals(hospitalsRes.data.data.items || []);
+    setDrivers(driversRes.data.data.items || []);
+    setBookings(bookingsRes.data.data.items || []);
+    setUsers(usersRes.data.data.items || []);
+
+    await loadFleet();
+    setState('ready');
+  } catch (requestError) {
+    setError(messageOf(requestError, 'Admin dashboard could not be loaded.'));
+    setState('error');
+  }
+};
   useEffect(() => { load(); }, []);
 
   useEffect(() => {
@@ -164,7 +177,6 @@ setState('ready');
   };
 const saveAmbulance = async (event) => {
   event.preventDefault();
-
   try {
     setFleetSaving(true);
     setFleetError('');
@@ -285,6 +297,26 @@ const toggleAmbulanceActivation = async (ambulance) => {
     );
   }
 };
+  const changeUserStatus = async (userId, payload) => {
+    try {
+      const { data } = await updateUserStatus(userId, payload);
+      setUsers((current) => current.map((user) => (user.id === userId || user._id === userId ? data.data.user : user)));
+    } catch (requestError) {
+      setError(messageOf(requestError, 'User status could not be updated.'));
+    }
+  };
+
+  const changeAmbulance = async (ambulance, type, value) => {
+    try {
+      const response = type === 'status'
+        ? await updateAmbulanceStatus(ambulance.id, value)
+        : await updateAmbulanceAvailability(ambulance.id, value);
+      const updated = response.data.data.ambulance;
+      setAmbulances((current) => current.map((item) => (item.id === ambulance.id ? updated : item)));
+    } catch (requestError) {
+      setError(messageOf(requestError, 'Ambulance status could not be updated.'));
+    }
+  };
   return (
     <DashboardShell title="Admin dashboard" eyebrow="Operations control">
       {state === 'loading' && <Loader />}
@@ -407,9 +439,21 @@ const toggleAmbulanceActivation = async (ambulance) => {
       )}
 
       {state === 'ready' && (
-        <section className="mt-6 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-bold text-[#171717]">Dispatch &amp; bookings</h2>
+        <div className="mt-6 grid gap-6 lg:grid-cols-2">
+          <section className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+            <h2 className="text-lg font-bold text-[#171717]">Users</h2>
+            <div className="mt-4 grid gap-2">
+              {users.map((user) => (
+                <div key={user.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-neutral-200 p-3 text-sm">
+                  <div><p className="font-bold">{user.name}</p><p className="text-xs text-[#525252]">{user.role} Â· {user.email}</p></div>
+                  <button type="button" disabled={user.role === 'ADMIN'} onClick={() => void changeUserStatus(user.id, { isActive: !user.isActive })} className="rounded-lg bg-[#171717] px-2.5 py-1.5 text-xs font-bold text-white disabled:opacity-40">{user.isActive ? 'Deactivate' : 'Activate'}</button>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+      )}
+
             {state === 'ready' && (
   <section className="mt-6 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -708,7 +752,7 @@ const toggleAmbulanceActivation = async (ambulance) => {
               <div>
                 <h4 className="font-bold text-[#171717]">{ambulance.registrationNumber}</h4>
                 <p className="text-xs text-[#525252]">
-                  {ambulance.hospital?.name || 'Hospital'} · {ambulance.category}
+                  {ambulance.hospital?.name || 'Hospital'} Â· {ambulance.category}
                 </p>
               </div>
               <StatusBadge status={ambulance.availabilityStatus} />
@@ -747,6 +791,34 @@ const toggleAmbulanceActivation = async (ambulance) => {
               </button>
               <button
   type="button"
+  onClick={() => void changeAmbulance(
+    ambulance,
+    'status',
+    ambulance.operationalStatus === 'READY' ? 'MAINTENANCE' : 'READY'
+  )}
+  className="rounded-lg border border-neutral-300 px-3 py-2 text-xs font-bold"
+>
+  {ambulance.operationalStatus === 'READY' ? 'Maintenance' : 'Ready'}
+</button>
+
+<button
+  type="button"
+  disabled={
+    !ambulance.isActive ||
+    ambulance.operationalStatus !== 'READY' ||
+    ambulance.availabilityStatus === 'RESERVED'
+  }
+  onClick={() => void changeAmbulance(
+    ambulance,
+    'availability',
+    ambulance.availabilityStatus === 'AVAILABLE' ? 'UNAVAILABLE' : 'AVAILABLE'
+  )}
+  className="rounded-lg bg-[#171717] px-3 py-2 text-xs font-bold text-white disabled:opacity-40"
+>
+  {ambulance.availabilityStatus === 'AVAILABLE' ? 'Take offline' : 'Make available'}
+</button>
+              <button
+  type="button"
   onClick={() => permanentlyDeleteAmbulance(ambulance)}
   className="rounded-lg border border-red-300 px-3 py-2 text-xs font-bold text-red-700"
 >
@@ -759,6 +831,10 @@ const toggleAmbulanceActivation = async (ambulance) => {
     </div>
   </section>
 )}
+      {state === 'ready' && (
+        <section className="mt-6 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg font-bold text-[#171717]">Dispatch &amp; bookings</h2>
             <div className="flex flex-wrap gap-1.5" role="group" aria-label="Booking filters">
               {[
                 ['ALL', 'All'],
@@ -796,9 +872,9 @@ const toggleAmbulanceActivation = async (ambulance) => {
                   Driver: <strong className="text-[#171717]">
                     {booking.driverDetails?.displayName || (booking.driverId ? booking.driverId.slice(-6) : 'Unassigned')}
                   </strong>
-                  {booking.dispatch?.attempt > 0 && ` · Attempt #${booking.dispatch.attempt}`}
-                  {booking.dispatch?.rejectedCount > 0 && ` · ${booking.dispatch.rejectedCount} rejected`}
-                  {booking.dispatch?.timedOutCount > 0 && ` · ${booking.dispatch.timedOutCount} timed out`}
+                  {booking.dispatch?.attempt > 0 && ` Â· Attempt #${booking.dispatch.attempt}`}
+                  {booking.dispatch?.rejectedCount > 0 && ` Â· ${booking.dispatch.rejectedCount} rejected`}
+                  {booking.dispatch?.timedOutCount > 0 && ` Â· ${booking.dispatch.timedOutCount} timed out`}
                 </p>
               </div>
             ))}

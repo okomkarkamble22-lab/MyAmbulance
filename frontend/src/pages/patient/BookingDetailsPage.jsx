@@ -6,6 +6,7 @@ import StatusBadge from '../../components/common/StatusBadge.jsx';
 import Loader from '../../components/common/Loader.jsx';
 import LiveTrackingMap from '../../components/map/LiveTrackingMap.jsx';
 import { cancelBooking, getBooking } from '../../services/booking.js';
+import { submitFeedback } from '../../services/feedback.js';
 import { getHospital } from '../../services/hospital.js';
 import { useSocket } from '../../context/SocketContext.jsx';
 import { useBookingTracking } from '../../hooks/useBookingTracking.js';
@@ -37,6 +38,8 @@ const BookingDetailsPage = () => {
   const [countdown, setCountdown] = useState(null);
   const [state, setState] = useState('loading');
   const [error, setError] = useState('');
+  const [feedback, setFeedback] = useState({ rating: 5, comment: '' });
+  const [feedbackSent, setFeedbackSent] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -147,6 +150,16 @@ const BookingDetailsPage = () => {
       setDispatchNotice('Your booking request has been cancelled.');
     } catch (requestError) {
       setError(messageOf(requestError, 'Booking could not be cancelled.'));
+    }
+  };
+
+  const sendFeedback = async (event) => {
+    event.preventDefault();
+    try {
+      await submitFeedback({ bookingId, rating: Number(feedback.rating), comment: feedback.comment });
+      setFeedbackSent(true);
+    } catch (requestError) {
+      setError(messageOf(requestError, 'Feedback could not be submitted.'));
     }
   };
 
@@ -327,6 +340,15 @@ const BookingDetailsPage = () => {
                 Cancel booking
               </button>
             )}
+            {booking.status === 'COMPLETED' && !feedbackSent && (
+              <form onSubmit={sendFeedback} className="mt-6 rounded-xl border border-neutral-200 bg-[#FAFAFA] p-4">
+                <h3 className="font-bold text-[#171717]">How was your trip?</h3>
+                <div className="mt-3 flex items-center gap-2"><label className="text-sm font-semibold">Rating</label><select value={feedback.rating} onChange={(event) => setFeedback({ ...feedback, rating: event.target.value })} className="rounded-lg border border-neutral-300 px-2 py-1"><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select></div>
+                <textarea value={feedback.comment} onChange={(event) => setFeedback({ ...feedback, comment: event.target.value })} maxLength={1000} placeholder="Optional comment" className="mt-3 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
+                <button className="mt-3 rounded-lg bg-[#171717] px-4 py-2 text-sm font-bold text-white">Submit feedback</button>
+              </form>
+            )}
+            {feedbackSent && <p className="mt-6 rounded-xl bg-green-50 p-4 text-sm font-semibold text-green-700">Thank you for your feedback.</p>}
           </section>
 
           <aside className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
@@ -394,7 +416,7 @@ const BookingDetailsPage = () => {
                     Straight-line distance:{' '}
                     <strong className="text-[#171717]">{formatDistance(straightLineKm)}</strong>
                   </p>
-                  <p>Road route &amp; ETA: unavailable (no routing server configured).</p>
+                  <p>Road route &amp; ETA: temporarily unavailable.</p>
                 </div>
               )}
             </div>

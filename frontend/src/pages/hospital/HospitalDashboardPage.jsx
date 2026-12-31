@@ -12,6 +12,7 @@ import {
   activateAmbulance,
   deactivateAmbulance
 } from '../../services/ambulance.js';
+import { listAssignableDrivers } from '../../services/driver.js';
 import { listBookings } from '../../services/booking.js';
 import { useSocket } from '../../context/SocketContext.jsx';
 
@@ -20,6 +21,7 @@ const HospitalDashboardPage = () => {
   const [hospital, setHospital] = useState(null);
   const [ambulances, setAmbulances] = useState([]);
   const [bookings, setBookings] = useState([]);
+  const [drivers, setDrivers] = useState([]);
   const [state, setState] = useState('loading');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -71,14 +73,16 @@ const HospitalDashboardPage = () => {
   };
   const load = async () => {
     try {
-      const [hospitals, fleet, bookingList] = await Promise.all([
+      const [hospitals, fleet, bookingList, assignableDrivers] = await Promise.all([
         listHospitals({ limit: 10 }),
         listAmbulances({ limit: 100 }),
-        listBookings({ limit: 100 })
+        listBookings({ limit: 100 }),
+        listAssignableDrivers()
       ]);
       setHospital(hospitals.data.data.items?.[0] || null);
       setAmbulances(fleet.data.data.items || []);
       setBookings(bookingList.data.data.items || []);
+      setDrivers(assignableDrivers.data.data.items || []);
       setState('ready');
     } catch (requestError) {
       setError(requestError.userMessage || requestError.response?.data?.message || 'Hospital workspace could not be loaded.');
@@ -147,6 +151,9 @@ const HospitalDashboardPage = () => {
         registrationNumber: ambulanceForm.registrationNumber.trim(),
         category: ambulanceForm.category,
         facilities: ambulanceForm.facilities,
+        ...(ambulanceForm.assignedDriver && {
+  assignedDriver: ambulanceForm.assignedDriver
+}),
         ...(ambulanceForm.vehicleModel.trim() && {
           vehicleModel: ambulanceForm.vehicleModel.trim()
         }),
@@ -270,6 +277,7 @@ const HospitalDashboardPage = () => {
       );
     }
   };
+
   return (
     <DashboardShell title="Hospital dashboard" eyebrow="Hospital operations">
       {state === 'loading' && <Loader />}
@@ -373,6 +381,24 @@ const HospitalDashboardPage = () => {
                         ))}
                       </select>
                     </label>
+                    <label className="text-sm font-semibold">
+  Assigned driver
+  <select
+    value={ambulanceForm.assignedDriver}
+    onChange={(event) => setAmbulanceForm({
+      ...ambulanceForm,
+      assignedDriver: event.target.value
+    })}
+    className="mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2"
+  >
+    <option value="">No driver assigned</option>
+    {drivers.map((driver) => (
+      <option key={driver.id} value={driver.id}>
+        {driver.displayName}
+      </option>
+    ))}
+  </select>
+</label>
 
                     <label className="text-sm font-semibold">
                       Vehicle model

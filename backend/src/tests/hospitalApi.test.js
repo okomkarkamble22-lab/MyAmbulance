@@ -129,6 +129,7 @@ describe('Hospital management service', () => {
     jest.spyOn(Hospital, 'findById').mockReturnValue({ select: jest.fn().mockResolvedValue(doc) });
     jest.spyOn(Booking, 'exists').mockResolvedValue(null);
     jest.spyOn(Ambulance, 'updateMany').mockResolvedValue({ modifiedCount: 0 });
+    jest.spyOn(User, 'updateOne').mockResolvedValue({ modifiedCount: 1 });
 
     const result = await hospitalService.updateHospitalApproval(hospitalId, HOSPITAL_APPROVAL_STATUS.APPROVED);
     expect(result.approvalStatus).toBe('APPROVED');

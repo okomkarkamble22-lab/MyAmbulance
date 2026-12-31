@@ -89,7 +89,7 @@ test.describe('Leaflet maps and real-time tracking UI', () => {
     await expect(page.locator('.map-marker-pickup')).toBeVisible();
   });
 
-  test('BookingDetailsPage shows polling fallback, stale alert, and honest route messaging', async ({ page }) => {
+  test('BookingDetailsPage shows polling fallback, stale alert, and OSRM route/ETA', async ({ page }) => {
     const staleTimestamp = new Date(Date.now() - 120_000).toISOString();
     await page.route('**/api/auth/me', (route) => fulfillJson(route, { user: mockUser('PATIENT') }));
     await page.route(`**/api/bookings/${mockBooking.id}`, (route) => fulfillJson(route, { booking: mockBooking }));
@@ -104,6 +104,11 @@ test.describe('Leaflet maps and real-time tracking UI', () => {
         isStale: true
       }
     }));
+    await page.route('https://router.project-osrm.org/route/v1/driving/**', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ routes: [{ distance: 4200, duration: 600, geometry: { coordinates: [[73.8512, 18.5245], [73.8567, 18.5204]] } }] })
+    }));
 
     await page.goto(`/patient/bookings/${mockBooking.id}`);
     await expect(page.getByText(mockBooking.bookingReference)).toBeVisible();
@@ -111,7 +116,8 @@ test.describe('Leaflet maps and real-time tracking UI', () => {
     await expect(page.getByTestId('ambulance-coords')).toHaveText('18.52450, 73.85120');
     await expect(page.getByTestId('location-freshness')).toContainText(/stale/i);
     await expect(page.getByTestId('connection-status')).toContainText(/polling fallback/i);
-    await expect(page.getByText(/Road route & ETA: unavailable/i)).toBeVisible();
+    await expect(page.getByText(/Road route distance:/i)).toBeVisible();
+    await expect(page.getByText(/Estimated arrival:/i)).toBeVisible();
     await expect(page.locator('.map-marker-ambulance.map-marker-stale')).toBeVisible();
   });
 

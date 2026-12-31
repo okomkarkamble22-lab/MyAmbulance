@@ -20,7 +20,7 @@ const geolocationErrorMessage = (error) => {
 
 const messageOf = (error, fallback) => error?.userMessage || error?.response?.data?.message || fallback;
 
-export const useDriverLocationSharing = ({ activeBooking, ambulanceId }) => {
+export const useDriverLocationSharing = ({ activeBooking, ambulanceId, available = false }) => {
   const { socket, status: socketStatus } = useSocket();
   const [currentPosition, setCurrentPosition] = useState(null);
   const [gpsError, setGpsError] = useState('');
@@ -31,7 +31,7 @@ export const useDriverLocationSharing = ({ activeBooking, ambulanceId }) => {
   const lastSentRef = useRef(0);
 
   const activeBookingId = activeBooking?.id || null;
-  const shouldShare = Boolean(activeBookingId && ambulanceId);
+  const shouldShare = Boolean((activeBookingId || available) && ambulanceId);
 
   useEffect(() => {
     const onVisibility = () => setIsTabHidden(document.hidden);
@@ -40,13 +40,13 @@ export const useDriverLocationSharing = ({ activeBooking, ambulanceId }) => {
   }, []);
 
   const transmitCoords = useCallback(async (coords, { force = false } = {}) => {
-    if (!activeBookingId || !ambulanceId) return;
+    if (!shouldShare) return;
     const now = Date.now();
     if (!force && now - lastSentRef.current < MIN_SEND_INTERVAL_MS) return;
     lastSentRef.current = now;
 
     const payload = {
-      bookingId: activeBookingId,
+      ...(activeBookingId && { bookingId: activeBookingId }),
       ambulanceId,
       latitude: coords.latitude,
       longitude: coords.longitude,
@@ -64,7 +64,7 @@ export const useDriverLocationSharing = ({ activeBooking, ambulanceId }) => {
       recordedAt: new Date().toISOString()
     });
 
-    if (socket.connected) {
+    if (socket.connected && activeBookingId) {
       socket.emit('driver:location:update', payload, (result) => {
         if (result && !result.ok) {
           setGpsError(result.error || 'Location update was rejected by the server.');
@@ -88,7 +88,7 @@ export const useDriverLocationSharing = ({ activeBooking, ambulanceId }) => {
       setGpsError(messageOf(requestError, 'Location could not be recorded.'));
       setSharingState('error');
     }
-  }, [activeBookingId, ambulanceId, socket]);
+  }, [activeBookingId, ambulanceId, shouldShare, socket]);
 
   useEffect(() => {
     if (!shouldShare) {

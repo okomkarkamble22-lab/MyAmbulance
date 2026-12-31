@@ -68,7 +68,7 @@ const LoginPage = ({ expectedRole = 'USER' }) => {
     try {
       window.localStorage.setItem('myambulance_remember', String(rememberMe));
       const user = await login({ email: value, password, accountType: expectedRole });
-      navigate(location.state?.from || `/${user.role.toLowerCase()}`, { replace: true });
+      navigate(location.state?.from || `/${user.role.toLowerCase()}`, { replace: true, state: location.state?.booking });
     } catch (requestError) {
       const message = requestError.response?.data?.message || '';
       setError(message || (requestError.request ? 'Could not reach MyAmbulance. Check your connection and try again.' : 'Sign in failed. Please try again.'));

@@ -22,6 +22,7 @@ const pointSchema = new mongoose.Schema({
 }, { _id: false });
 
 const locationSchema = new mongoose.Schema({
+  source: { type: String, enum: ['GPS', 'DEMO'], default: 'GPS' },
   ambulance: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Ambulance',

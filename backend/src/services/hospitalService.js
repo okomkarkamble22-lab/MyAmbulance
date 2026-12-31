@@ -189,6 +189,10 @@ export const updateHospitalApproval = async (hospitalId, nextStatus) => {
   hospital.approvalStatus = nextStatus;
   if (nextStatus === HOSPITAL_APPROVAL_STATUS.APPROVED) hospital.approvedAt = new Date();
   await hospital.save();
+  await User.updateOne(
+    { _id: hospital.ownerUser, role: USER_ROLES.HOSPITAL },
+    { $set: { isActive: nextStatus === HOSPITAL_APPROVAL_STATUS.APPROVED } }
+  );
   return toHospitalResponse(hospital, true);
 };
 

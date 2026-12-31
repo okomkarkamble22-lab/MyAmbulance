@@ -1,5 +1,8 @@
 import Ambulance from '../models/Ambulance.js';
 import Booking from '../models/Booking.js';
+import Driver from '../models/Driver.js';
+import Hospital from '../models/Hospital.js';
+import notificationService from '../services/notificationService.js';
 
 let io;
 
@@ -28,7 +31,7 @@ const safeEmitToRoom = (room, event, payload) => {
 };
 
 export const emitBookingEvent = async (booking, event = 'status', extras = {}) => {
-  if (!io || !booking?.id) return;
+  if (!booking?.id) return;
   try {
     const payload = bookingPayload(booking, event, extras);
     const rooms = new Set([`booking:${payload.bookingId}`, 'admin']);
@@ -44,6 +47,14 @@ export const emitBookingEvent = async (booking, event = 'status', extras = {}) =
       const ambulance = await Ambulance.findById(stored.ambulance).select('hospital').lean();
       if (ambulance?.hospital) rooms.add(`hospital:${ambulance.hospital.toString()}`);
     }
+    void (async () => {
+      const driver = stored?.driver ? await Driver.findById(stored.driver).select('+user').lean() : null;
+      const ambulance = stored?.ambulance ? await Ambulance.findById(stored.ambulance).select('hospital').lean() : null;
+      const hospital = ambulance?.hospital ? await Hospital.findById(ambulance.hospital).select('+ownerUser').lean() : null;
+      await notificationService.notifyBookingEvent({ ...booking, id: payload.bookingId, user: stored?.user, driverUser: driver?.user, hospitalOwner: hospital?.ownerUser }, event, `Booking ${payload.bookingReference} is now ${payload.status}.`);
+    })().catch(() => {});
+
+    if (!io) return;
 
     for (const room of rooms) {
       safeEmitToRoom(room, event, payload);

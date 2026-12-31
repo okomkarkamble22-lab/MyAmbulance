@@ -15,6 +15,7 @@ const profileValidator = [
   checkExact(['displayName', 'profileImage', 'experienceYears'].map((field) => body(field).optional()), { locations: ['body'] })
 ];
 
+router.get('/assignable', authMiddleware, roleMiddleware(USER_ROLES.HOSPITAL, USER_ROLES.ADMIN), asyncHandler(driverController.listAssignable));
 router.use(authMiddleware, roleMiddleware(USER_ROLES.DRIVER));
 router.get('/me', asyncHandler(driverController.getProfile));
 router.patch('/me', profileValidator, validateMiddleware, asyncHandler(driverController.updateProfile));

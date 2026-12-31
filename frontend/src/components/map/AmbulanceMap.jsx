@@ -69,6 +69,7 @@ const AmbulanceMap = ({
   onMapClick,
   showControls = true,
   legend = null,
+  tiles = TILE_CONFIG,
   children
 }) => {
   const validPoints = useMemo(
@@ -91,7 +92,7 @@ const AmbulanceMap = ({
         className={`${heightClass} w-full ${onMapClick ? 'cursor-crosshair' : ''}`}
         aria-label={ariaLabel}
       >
-        <TileLayer attribution={TILE_CONFIG.attribution} url={TILE_CONFIG.url} />
+        <TileLayer attribution={tiles.attribution} url={tiles.url} />
         <MapResizeWatcher />
         <MapViewportSync points={validPoints} autoFitKey={effectiveFitKey} focusPoint={focusPoint} />
         {onMapClick && <MapClickHandler onMapClick={onMapClick} />}

@@ -40,8 +40,7 @@ describe('authentication HTTP integration', () => {
         name: 'Test Patient',
         email: 'patient@example.com',
         phone: '9876543210',
-        password: 'SafePassword123!',
-        role: 'ADMIN'
+        password: 'SafePassword123!'
       })
     });
 

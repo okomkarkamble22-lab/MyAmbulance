@@ -27,6 +27,20 @@ export const register = async (request, response) => {
   return response.status(201).json(new ApiResponse({ user: result.user, pendingApproval: result.pendingApproval, verificationRequired: result.verificationRequired }, result.resent ? 'If an account needs verification, new instructions will be sent.' : 'Registration successful. Verify your email before signing in.'));
 };
 
+export const registerDriver = async (request, response) => {
+  const result = await authService.registerDriver(request.body);
+  return response.status(201).json(new ApiResponse({ user: result.user, pendingApproval: true }, 'Driver registration submitted for Admin approval'));
+};
+
+export const registerHospital = async (request, response) => {
+  const { hospitalName, address, city, state, postalCode, contactPhone, publicEmail, latitude, longitude, description, services, ...account } = request.body;
+  const result = await authService.registerHospital({
+    ...account,
+    hospital: { name: hospitalName, address, city, state, postalCode, contactPhone, publicEmail, latitude, longitude, description, services }
+  });
+  return response.status(201).json(new ApiResponse({ user: result.user, pendingApproval: true }, 'Hospital registration submitted for Admin approval'));
+};
+
 export const login = async (request, response) => {
   const result = await authService.login(request.body);
   setAuthCookie(response, result.token);
@@ -69,4 +83,4 @@ export const resendVerification = async (request, response) => {
   return response.json(new ApiResponse(null, 'If an unverified account exists, verification instructions will be sent'));
 };
 
-export default { register, login, logout, me, forgotPassword, resetPassword, verifyEmail, resendVerification };
+export default { register, registerDriver, registerHospital, login, logout, me, forgotPassword, resetPassword, verifyEmail, resendVerification };

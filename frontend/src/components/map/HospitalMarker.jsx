@@ -1,12 +1,15 @@
-import { Marker, Popup } from 'react-leaflet';
+import { Marker, Popup, Tooltip } from 'react-leaflet';
+import { divIcon } from 'leaflet';
 import { createBadgeIcon } from './mapConfig.js';
 
 const hospitalIcon = createBadgeIcon({ label: 'H', kind: 'hospital' });
 
-const HospitalMarker = ({ position, name, address }) => {
+const compactIcon = divIcon({ className: 'booking-hospital-pin', html: '<span aria-hidden="true">+</span>', iconSize: [24, 24], iconAnchor: [12, 12] });
+const HospitalMarker = ({ position, name, address, compact = false }) => {
   if (!position) return null;
   return (
-    <Marker position={position} icon={hospitalIcon}>
+    <Marker position={position} icon={compact ? compactIcon : hospitalIcon} title={name || 'Hospital'}>
+      {compact && <Tooltip direction="top" offset={[0, -12]}>{name || 'Hospital'}</Tooltip>}
       <Popup>
         <div className="text-xs leading-5 text-[#171717]">
           <strong className="block font-bold text-[#16A34A]">{name || 'Destination hospital'}</strong>

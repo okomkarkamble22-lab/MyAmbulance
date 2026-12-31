@@ -1,5 +1,7 @@
 import crypto from 'crypto';
 import User, { USER_ROLES } from '../models/User.js';
+import Driver from '../models/Driver.js';
+import Hospital from '../models/Hospital.js';
 import ApiError from '../utils/ApiError.js';
 import environment from '../config/environment.js';
 import generateToken from '../utils/generateToken.js';
@@ -44,6 +46,62 @@ export const register = async ({ name, email, phone, password }) => {
   }
 
   return { user: safeUser(user), pendingApproval: false, verificationRequired: true };
+};
+
+const assertNewEmail = async (email) => {
+  const normalizedEmail = email.trim().toLowerCase();
+  if (await User.exists({ email: normalizedEmail })) throw new ApiError(409, 'An account with this email already exists');
+  return normalizedEmail;
+};
+
+export const registerDriver = async ({ name, email, phone, password, displayName }) => {
+  const normalizedEmail = await assertNewEmail(email);
+  const user = await User.create({
+    name,
+    email: normalizedEmail,
+    phone,
+    password,
+    role: USER_ROLES.DRIVER,
+    isActive: false,
+    isVerified: true
+  });
+  try {
+    await Driver.create({
+      user: user._id,
+      displayName: displayName || name,
+      licenceVerificationStatus: 'PENDING',
+      employmentStatus: 'INACTIVE'
+    });
+  } catch (error) {
+    await User.deleteOne({ _id: user._id });
+    throw error;
+  }
+  return { user: safeUser(user), pendingApproval: true, verificationRequired: false };
+};
+
+export const registerHospital = async ({ name, email, phone, password, hospital }) => {
+  const normalizedEmail = await assertNewEmail(email);
+  const user = await User.create({
+    name,
+    email: normalizedEmail,
+    phone,
+    password,
+    role: USER_ROLES.HOSPITAL,
+    isActive: false,
+    isVerified: true
+  });
+  try {
+    await Hospital.create({
+      ownerUser: user._id,
+      ...hospital,
+      approvalStatus: 'PENDING',
+      isActive: true
+    });
+  } catch (error) {
+    await User.deleteOne({ _id: user._id });
+    throw error;
+  }
+  return { user: safeUser(user), pendingApproval: true, verificationRequired: false };
 };
 
 export const login = async ({ email, password, accountType = 'USER' }) => {
@@ -133,4 +191,4 @@ export const resetPassword = async (rawToken, password) => {
   return safeUser(user);
 };
 
-export default { register, login, verifyEmail, resendVerification, createPasswordReset, resetPassword };
+export default { register, registerDriver, registerHospital, login, verifyEmail, resendVerification, createPasswordReset, resetPassword };

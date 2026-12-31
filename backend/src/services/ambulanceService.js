@@ -1090,6 +1090,9 @@ export const searchNearbyAmbulances = async (filters = {}) => {
         operationalStatus: 1,
         availabilityStatus: 1,
         distanceKm: 1,
+        location: '$latestLocation.location',
+        locationRecordedAt: '$latestLocation.recordedAt',
+        demoLocation: { $eq: ['$latestLocation.source', 'DEMO'] },
         'hospital._id': 1,
         'hospital.name': 1,
         'hospital.address': 1,
@@ -1119,6 +1122,9 @@ export const searchNearbyAmbulances = async (filters = {}) => {
   return {
     items: (result?.items ?? []).map((ambulance) => ({
       ...toAmbulanceResponse(ambulance),
+      location: ambulance.location ?? null,
+      locationRecordedAt: ambulance.locationRecordedAt ?? null,
+      demoLocation: ambulance.demoLocation === true,
       distanceKm: Number(ambulance.distanceKm.toFixed(1))
     })),
     page,

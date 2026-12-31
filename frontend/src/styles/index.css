@@ -5,14 +5,19 @@
 :root {
   font-family: Poppins, sans-serif;
   color: #1a1a1a;
-  background: #fff;
+  --ma-canvas: #F7F4EF;
+  --ma-card: #FFFFFF;
+  --ma-emergency: #C91F1F;
+  --ma-ink: #171717;
+  --ma-muted: #6B665F;
+  background: var(--ma-canvas);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
 
 * { box-sizing: border-box; }
 html, body, #root { min-width: 320px; min-height: 100%; margin: 0; }
-body { min-height: 100vh; }
+body { min-height: 100vh; background: var(--ma-canvas); }
 button, input { font: inherit; }
 
 .auth-page {

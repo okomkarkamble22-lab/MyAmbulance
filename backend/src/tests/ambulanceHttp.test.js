@@ -577,4 +577,27 @@ describe('Ambulance HTTP integration', () => {
     expect(body.success).toBe(true);
     expect(body.data.deleted).toBe(true);
   });
+    test('available search accepts category without coordinates', async () => {
+    const spy = jest.spyOn(
+      ambulanceService,
+      'getAvailableAmbulances'
+    ).mockResolvedValue([]);
+
+    const response = await fetch(
+      `${baseUrl}/ambulances/available?category=BLS`
+    );
+
+    expect(response.status).toBe(200);
+    expect(spy).toHaveBeenCalledWith(
+      expect.objectContaining({ category: 'BLS' })
+    );
+  });
+
+  test('invalid ambulance ids are rejected by route validation', async () => {
+    const response = await fetch(
+      `${baseUrl}/ambulances/not-an-id`
+    );
+
+    expect(response.status).toBe(400);
+  });
   });
