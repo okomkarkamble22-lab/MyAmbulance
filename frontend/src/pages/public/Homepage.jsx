@@ -58,6 +58,7 @@ const Homepage = ({ findAmbulance = false }) => {
   const [searchState, setSearchState] = useState('idle');
   const [ambulances, setAmbulances] = useState([]);
   const [selectedFacilities, setSelectedFacilities] = useState([]);
+  const [radiusKm, setRadiusKm] = useState(25);
   const [bookingMessage, setBookingMessage] = useState('');
   const [locationBusy, setLocationBusy] = useState(false);
   useEffect(() => {
@@ -97,7 +98,7 @@ const Homepage = ({ findAmbulance = false }) => {
     try {
       const { data } = await api.get('/ambulances/search', { params: {
         latitude: pickupCoordinates.latitude, longitude: pickupCoordinates.longitude,
-        category: form.type, facility: selectedFacilities, hospitalId: form.hospital || undefined
+        category: form.type, facility: selectedFacilities, radiusKm, hospitalId: form.hospital || undefined
       } });
       setAmbulances(data.data.items);
       setSearchState(data.data.items.length ? 'results' : 'empty');
@@ -133,7 +134,7 @@ const Homepage = ({ findAmbulance = false }) => {
   };
 
   return <div className="homepage">
-    <nav className="hp-nav" aria-label="Main navigation">
+    {!findAmbulance && <nav className="hp-nav" aria-label="Main navigation">
       <div className="hp-container hp-nav-inner">
         <a className="hp-brand" href="/" aria-label="MyAmbulance home" onClick={closeMenu}><img src={brandLogo} alt="MyAmbulance — Book. Reach. Care." /></a>
         <a className="hero-header-call hero-mobile-call" href="tel:108"><Phone size={15}/>Call 108</a>
@@ -143,10 +144,10 @@ const Homepage = ({ findAmbulance = false }) => {
           <Link className="hp-login" to="/login/user" onClick={closeMenu}>Login</Link><Link className="hp-button hp-button-primary hp-signup" to="/register" onClick={closeMenu}>Sign Up</Link><a className="hero-header-call" href="tel:108"><Phone size={16}/>Call 108</a>
         </div>
       </div>
-    </nav>
+    </nav>}
 
     <main>
-      {findAmbulance ? <HomeBookingScreen form={form} setForm={setForm} pickup={pickupCoordinates} setPickup={setPickupCoordinates} hospitals={dropdownHospitals} hospitalState={dropdownHospitalState} ambulances={ambulances} searchState={searchState} setSearchState={setSearchState} setAmbulances={setAmbulances} message={bookingMessage} setMessage={setBookingMessage} locationBusy={locationBusy} onLocate={requestPickupLocation} onSearch={submitBooking} user={user} facilities={selectedFacilities}/> : <HomeHero form={form} setForm={setForm} hospitals={dropdownHospitals} hospitalState={dropdownHospitalState} onSearch={openSearch} onLocate={requestPickupLocation} locationBusy={locationBusy} message={bookingMessage}/>}
+      {findAmbulance ? <HomeBookingScreen form={form} setForm={setForm} pickup={pickupCoordinates} setPickup={setPickupCoordinates} hospitals={dropdownHospitals} hospitalState={dropdownHospitalState} ambulances={ambulances} searchState={searchState} setSearchState={setSearchState} setAmbulances={setAmbulances} message={bookingMessage} setMessage={setBookingMessage} locationBusy={locationBusy} onLocate={requestPickupLocation} onSearch={submitBooking} user={user} facilities={selectedFacilities} setFacilities={setSelectedFacilities} radiusKm={radiusKm} setRadiusKm={setRadiusKm}/> : <HomeHero form={form} setForm={setForm} hospitals={dropdownHospitals} hospitalState={dropdownHospitalState} onSearch={openSearch} onLocate={requestPickupLocation} locationBusy={locationBusy} message={bookingMessage}/>} 
 
       {!findAmbulance && <>
       <section className="hp-section hp-types" id="ambulance-types"><div className="hp-container"><SectionHeading eyebrow="Ambulance Types" title="Choose the Right Ambulance" description="Choose a supported ambulance category to filter nearby search results." /><div className="hp-type-grid">{ambulanceTypes.map(({ code, name, description, icon: Icon }) => <article className="hp-type-card" key={code}><div className="hp-type-art"><span>{code}</span><Ambulance /><i><Icon /></i></div><div className="hp-type-content"><h3>{name} <small>{code}</small></h3><p>{description}</p><button type="button" onClick={() => selectType(code)} className="hp-button hp-button-outline">Use this type <ArrowRight size={17} /></button></div></article>)}</div></div></section>
