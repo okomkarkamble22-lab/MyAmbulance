@@ -5,6 +5,7 @@ import StatusBadge from '../../components/common/StatusBadge.jsx';
 import Loader from '../../components/common/Loader.jsx';
 import LiveTrackingMap from '../../components/map/LiveTrackingMap.jsx';
 import { getDriverProfile } from '../../services/driver.js';
+import { updateAmbulanceAvailability } from '../../services/ambulance.js';
 import { acceptBooking, listBookings, rejectBooking, updateBookingStatus } from '../../services/booking.js';
 import { getHospital } from '../../services/hospital.js';
 import { useSocket } from '../../context/SocketContext.jsx';
@@ -29,6 +30,20 @@ const DriverDashboardPage = () => {
   const [nowTick, setNowTick] = useState(Date.now());
   const [state, setState] = useState('loading');
   const [error, setError] = useState('');
+  const [changingAvailability, setChangingAvailability] = useState(false);
+  const online = profile?.assignedAmbulance?.availabilityStatus === 'AVAILABLE';
+  const toggleAvailability = async () => {
+    setChangingAvailability(true);
+    try {
+      await updateAmbulanceAvailability(profile.assignedAmbulance.id, online ? 'UNAVAILABLE' : 'AVAILABLE');
+      setProfile((await getDriverProfile()).data.data.driver);
+      setError('');
+    } catch (err) {
+      setError(messageOf(err, 'Availability could not be updated.'));
+    } finally {
+      setChangingAvailability(false);
+    }
+  };
 
   const loadBookings = useCallback(async () => {
     const response = await listBookings({ limit: 100 });
@@ -180,7 +195,7 @@ const DriverDashboardPage = () => {
     isTabHidden,
     reportOnce
   } = useDriverLocationSharing({
-    activeBooking: active,
+    activeBooking: active, available: online && !pendingOffers.length,
     ambulanceId: profile?.assignedAmbulance?.id || null
   });
 
@@ -207,6 +222,7 @@ const DriverDashboardPage = () => {
       } else if (updated) {
         setBookings((current) => current.map((item) => (item.id === bookingId ? updated : item)));
       }
+      setProfile((await getDriverProfile()).data.data.driver);
       setError('');
     } catch (requestError) {
       setError(messageOf(requestError, 'Booking update failed.'));
@@ -221,7 +237,7 @@ const DriverDashboardPage = () => {
   const driverCoords = toLatLngTuple(currentPosition);
 
   const sharingLabel = !active
-    ? 'Waiting for active trip'
+    ? (online ? 'Online for dispatch' : 'Waiting for active trip')
     : sharingState === 'active'
       ? 'Sharing live GPS (Socket.IO)'
       : sharingState === 'fallback'
@@ -268,6 +284,11 @@ const DriverDashboardPage = () => {
               <p className="text-sm text-[#525252]">Assigned ambulance</p>
               <p className="mt-3 text-lg font-bold text-[#171717]">{profile.assignedAmbulance?.registrationNumber || 'Not assigned'}</p>
               <p className="mt-1 text-sm text-[#525252]">{profile.assignedAmbulance?.category || 'No vehicle'}</p>
+              {profile.assignedAmbulance && <button type="button" onClick={toggleAvailability}
+                disabled={changingAvailability || !!active || pendingOffers.length > 0}
+                className="mt-3 rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-50">
+                {active || pendingOffers.length ? 'Reserved for trip' : online ? 'Go offline' : 'Go online and share location'}
+              </button>}
             </div>
             <div className="rounded-2xl border border-neutral-200 bg-white p-5">
               <p className="text-sm text-[#525252]">Location sharing</p>
@@ -291,7 +312,7 @@ const DriverDashboardPage = () => {
               )}
               <button
                 onClick={reportOnce}
-                disabled={!active}
+                disabled={!active && !online}
                 className="mt-4 inline-flex items-center gap-2 rounded-lg border border-red-200 px-3 py-2 text-sm font-bold text-[#B91C1C] disabled:opacity-50"
               >
                 <LocateFixed size={16} /> Report once

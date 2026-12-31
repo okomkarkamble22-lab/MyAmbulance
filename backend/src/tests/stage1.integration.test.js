@@ -12,6 +12,8 @@ import Hospital from '../models/Hospital.js';
 import Ambulance from '../models/Ambulance.js';
 import Location from '../models/Location.js';
 import Booking from '../models/Booking.js';
+import Feedback from '../models/Feedback.js';
+import Notification from '../models/Notification.js';
 import { connectDatabase } from '../config/db.js';
 
 jest.setTimeout(120000);
@@ -140,6 +142,9 @@ afterAll(async () => {
   if (ioServer) await ioServer.close();
   if (server) await new Promise((resolve) => server.close(resolve));
   const ids = (name) => ({ _id: { $in: cleanup[name] } });
+  await Feedback.deleteMany({ booking: { $in: cleanup.bookings } });
+  await Notification.deleteMany({ booking: { $in: cleanup.bookings } });
+  await Location.deleteMany({ booking: { $in: cleanup.bookings } });
   if (cleanup.bookings.length) await Booking.deleteMany(ids('bookings'));
   if (cleanup.locations.length) await Location.deleteMany(ids('locations'));
   if (cleanup.ambulances.length) await Ambulance.deleteMany(ids('ambulances'));
@@ -221,4 +226,21 @@ test('two Drivers cannot both accept one pending offer', async () => {
   ]);
   expect([one.status, two.status].filter((status) => status === 200)).toHaveLength(1);
   expect([one.status, two.status].every((status) => [200, 404, 409].includes(status))).toBe(true);
+  const driverToken = tokenFor(first.user);
+  const userToken = tokenFor(patient);
+  const progress = (status) => request(`/api/bookings/${bookingId}/status`, {
+    token: driverToken, method: 'PATCH', body: { status }
+  });
+  const gps = await request('/api/tracking/location', { token: driverToken, method: 'POST',
+    body: { bookingId, ambulanceId: ambulance._id.toString(), latitude: 18.52, longitude: 73.85 } });
+  expect(gps.status).toBe(201);
+  const snapshot = await request(`/api/tracking/bookings/${bookingId}/location`, { token: userToken });
+  expect(snapshot.body.data.location.latitude).toBe(18.52);
+  for (const status of ['ARRIVED', 'IN_PROGRESS', 'COMPLETED']) {
+    expect((await progress(status)).body.data.booking.status).toBe(status);
+  }
+  expect((await Ambulance.findById(ambulance._id)).availabilityStatus).toBe('AVAILABLE');
+  const rate = () => request('/api/feedback', { token: userToken, method: 'POST', body: { bookingId, rating: 5, comment: 'Demo trip completed' } });
+  expect((await rate()).status).toBe(201);
+  expect((await rate()).status).toBe(409);
 });

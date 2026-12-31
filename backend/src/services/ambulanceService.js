@@ -134,6 +134,10 @@ export const searchNearbyAmbulances = async ({ latitude, longitude, radiusKm = 2
     { $unwind: '$eligibleDriver' },
     { $lookup: { from: 'locations', let: { ambulanceId: '$_id' }, pipeline: [{ $match: { $expr: { $eq: ['$ambulance', '$$ambulanceId'] } } }, { $sort: { recordedAt: -1 } }, { $limit: 1 }], as: 'latestLocation' } },
     { $unwind: '$latestLocation' },
+    { $match: { $or: [
+      { 'latestLocation.recordedAt': { $gte: new Date(Date.now() - 300000) } },
+      { 'latestLocation.source': 'DEMO' }
+    ], 'latestLocation.booking': null } },
     { $addFields: { distanceKm: { $multiply: [111.32, { $sqrt: { $add: [
       { $pow: [{ $subtract: [{ $arrayElemAt: ['$latestLocation.location.coordinates', 0] }, Number(longitude)] }, 2] },
       { $pow: [{ $subtract: [{ $arrayElemAt: ['$latestLocation.location.coordinates', 1] }, Number(latitude)] }, 2] }
@@ -147,11 +151,14 @@ export const searchNearbyAmbulances = async ({ latitude, longitude, radiusKm = 2
     const hospital = item.hospital ? { ...item.hospital } : item.hospital;
     if (hospital) delete hospital.ownerUser;
     return {
-      ...publicProjection(item),
+      id: item._id.toString(),
+      category: item.category,
+      facilities: item.facilities || [],
+      demoLocation: item.latestLocation?.source === 'DEMO',
       distanceKm: Number(Number(item.distanceKm || 0).toFixed(1)),
       location: item.latestLocation?.location,
       locationRecordedAt: item.latestLocation?.recordedAt,
-      hospital
+      hospital: hospital && { id: hospital._id, name: hospital.name, city: hospital.city }
     };
   });
   return { items, page: Number(page), limit: Number(limit), total: result.count?.[0]?.total || 0, locationFreshnessSeconds: 300 };

@@ -6,6 +6,7 @@ import { Activity, Ambulance, ArrowRight, BadgeCheck, BriefcaseMedical, ChevronD
 import ambulanceImage from '../../assets/login/page-ambulance.png';
 import brandLogo from '../../images/myambulance-logo.png';
 import './Homepage.css';
+import NearbyFleet from '../../components/booking/NearbyFleet.jsx';
 import HomeHero from '../../components/booking/HomeHero.jsx';
 import HomeBookingScreen from '../../components/booking/HomeBookingScreen.jsx';
 
@@ -98,7 +99,7 @@ const Homepage = ({ findAmbulance = false }) => {
     try {
       const { data } = await api.get('/ambulances/search', { params: {
         latitude: pickupCoordinates.latitude, longitude: pickupCoordinates.longitude,
-        category: form.type, facility: selectedFacilities, radiusKm, hospitalId: form.hospital || undefined
+        category: form.type, facility: selectedFacilities, radiusKm, 
       } });
       setAmbulances(data.data.items);
       setSearchState(data.data.items.length ? 'results' : 'empty');
@@ -154,7 +155,11 @@ const Homepage = ({ findAmbulance = false }) => {
 
       <section className="hp-section hp-how" id="how-it-works"><div className="hp-container"><SectionHeading eyebrow="How It Works" title="Emergency Assistance Made Simple" description="Four quick steps connect you with trusted medical transport."/><div className="hp-steps">{steps.map(({ title, description, icon: Icon }, index) => <article className="hp-step" key={title}><div className="hp-step-icon"><Icon /><b>{String(index + 1).padStart(2, '0')}</b></div>{index < steps.length - 1 && <ArrowRight className="hp-step-arrow" />}<h3>{title}</h3><p>{description}</p></article>)}</div></div></section>
 
-      <section className="hp-section hp-fleet" id="fleet"><div className="hp-container"><SectionHeading eyebrow="Nearby Fleet" title="Find Ambulances Near You" description="Search results use recent recorded locations. Search does not create a booking."/><div className="hp-fleet-panel"><div className="hp-map-unavailable"><Navigation /><h3>Location based search</h3><p>Ambulances without a recent location are not shown as nearby.</p></div><div className="hp-fleet-list">{searchState === 'loading' ? <p role="status">Searching nearby ambulances…</p> : searchState === 'error' ? <p role="alert">Search failed. Please retry from the trip form.</p> : searchState === 'empty' ? <p role="status">No nearby ambulances match these criteria.</p> : ambulances.length ? <div className="hp-search-results">{ambulances.map((ambulance) => <article key={ambulance.id}><h3>{ambulance.category} Ambulance <small>{ambulance.distanceKm} km away</small></h3><p>{ambulance.facilities.join(', ') || 'Standard facilities'}</p><p>{ambulance.hospital?.name} · {ambulance.hospital?.city}</p><small>Location recorded {new Date(ambulance.location.recordedAt).toLocaleTimeString()}</small><div style={{ marginTop: '0.75rem' }}><Link className="hp-button hp-button-primary" to={user?.role === 'PATIENT' ? '/patient/book' : '/login/user'} state={{ pickupDescription: form.pickup, latitude: pickupCoordinates?.latitude, longitude: pickupCoordinates?.longitude, destinationHospitalId: form.hospital, requestedCategory: form.type, requiredFacilities: selectedFacilities, preferredAmbulanceId: ambulance.id }}>{user?.role === 'PATIENT' ? 'Request Ambulance' : 'Sign in to request'} <ArrowRight size={16} /></Link></div></article>)}</div> : <p className="hp-empty-fleet">Run a search to see available nearby ambulances.</p>}</div></div></div></section>
+      <NearbyFleet pickup={pickupCoordinates} hospital={form.hospital} description={form.pickup} locating={locationBusy} message={bookingMessage} onLocate={requestPickupLocation} onPickup={(latitude, longitude) => {
+        setPickupCoordinates({ latitude, longitude });
+        setForm(current => ({ ...current, pickup: latitude.toFixed(5) + ', ' + longitude.toFixed(5) }));
+        setBookingMessage('');
+      }} />
 
       <section className="hp-section hp-facilities"><div className="hp-container"><SectionHeading eyebrow="Medical Facilities" title="Medical Support When It Matters Most" description="Select supported equipment to filter nearby ambulance results."/><div className="hp-facility-grid">{facilities.map(({ code, title, description, icon: Icon }) => <button type="button" aria-pressed={selectedFacilities.includes(code)} className={`hp-facility-card${selectedFacilities.includes(code) ? ' is-selected' : ''}`} onClick={() => toggleFacility(code)} key={code}><span><Icon /></span><h3>{title}</h3><p>{description}</p></button>)}</div></div></section>
 
