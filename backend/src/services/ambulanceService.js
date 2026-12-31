@@ -1213,7 +1213,50 @@ export const deleteAmbulance = async (ambulanceId, user) => {
 };
 
 // Service exports
+export const getAvailableAmbulances = async (filters = {}) => {
+  const hasLongitude = filters.longitude !== undefined;
+  const hasLatitude = filters.latitude !== undefined;
 
+  if (hasLongitude !== hasLatitude) {
+    throw new ApiError(
+      400,
+      'Longitude and latitude must be provided together'
+    );
+  }
+
+  if (filters.maxDistance !== undefined && !hasLongitude) {
+    throw new ApiError(400, 'Coordinates are required with maxDistance');
+  }
+
+  const options = {
+    category: filters.category,
+    hospitalId: filters.hospital,
+    limit: 100
+  };
+
+  if (hasLongitude) {
+    const result = await searchNearbyAmbulances({
+      ...options,
+      latitude: filters.latitude,
+      longitude: filters.longitude,
+      radiusKm: filters.maxDistance !== undefined
+        ? Number(filters.maxDistance) / 1000
+        : Math.PI * 6371
+    });
+
+    return result.items;
+  }
+
+  const result = await listAmbulances(null, options);
+  return result.items;
+};
+
+export const getAmbulanceById = getAmbulance;
+
+export const getAllAmbulances = async (filters = {}) =>
+  listAmbulances({ role: USER_ROLES.ADMIN }, filters);
+
+export const updateAmbulanceStatus = updateOperationalStatus;
 export default {
   registerAmbulance,
   listAmbulances,
@@ -1224,5 +1267,9 @@ export default {
   updateAvailability,
   activateAmbulance,
   deactivateAmbulance,
-  deleteAmbulance
+  deleteAmbulance,
+  getAvailableAmbulances,
+  getAmbulanceById,
+  getAllAmbulances,
+  updateAmbulanceStatus
 };

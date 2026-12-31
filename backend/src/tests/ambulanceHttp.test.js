@@ -77,7 +77,64 @@ describe('Ambulance HTTP integration', () => {
   afterEach(() => {
     jest.restoreAllMocks();
   });
+  test.each([
+    'longitude=200&latitude=20',
+    'longitude=73.8567',
+    'latitude=18.5204',
+    'maxDistance=5000',
+    'longitude=73.8567&latitude=18.5204&maxDistance=-1',
+    'category=INVALID',
+    'hospital=invalid-id'
+  ])('available endpoint rejects invalid filters: %s', async (query) => {
+    const serviceSpy = jest.spyOn(
+      ambulanceService,
+      'getAvailableAmbulances'
+    );
 
+    const response = await fetch(
+      `${baseUrl}/ambulances/available?${query}`
+    );
+
+    expect(response.status).toBe(400);
+    expect(serviceSpy).not.toHaveBeenCalled();
+  });
+
+  test('available endpoint accepts valid filters', async () => {
+    const serviceSpy = jest
+      .spyOn(ambulanceService, 'getAvailableAmbulances')
+      .mockResolvedValue([]);
+
+    const response = await fetch(
+      `${baseUrl}/ambulances/available?longitude=73.8567&latitude=18.5204&category=BLS&maxDistance=5000`
+    );
+
+    expect(response.status).toBe(200);
+
+    expect(serviceSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        longitude: 73.8567,
+        latitude: 18.5204,
+        category: 'BLS',
+        maxDistance: 5000
+      })
+    );
+
+    const body = await response.json();
+    expect(body.success).toBe(true);
+  });
+
+  test('available endpoint accepts requests without coordinates', async () => {
+    const serviceSpy = jest
+      .spyOn(ambulanceService, 'getAvailableAmbulances')
+      .mockResolvedValue([]);
+
+    const response = await fetch(
+      `${baseUrl}/ambulances/available`
+    );
+
+    expect(response.status).toBe(200);
+    expect(serviceSpy).toHaveBeenCalled();
+  });
   test('nearby search rejects invalid coordinates', async () => {
     const serviceSpy = jest.spyOn(
       ambulanceService,
