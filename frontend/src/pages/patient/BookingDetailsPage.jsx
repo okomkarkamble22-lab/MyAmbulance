@@ -386,7 +386,7 @@ const BookingDetailsPage = () => {
                     Straight-line distance:{' '}
                     <strong className="text-[#171717]">{formatDistance(straightLineKm)}</strong>
                   </p>
-                  <p>Road route &amp; ETA: unavailable (no routing server configured).</p>
+                  <p>Road route &amp; ETA: temporarily unavailable.</p>
                 </div>
               )}
             </div>
