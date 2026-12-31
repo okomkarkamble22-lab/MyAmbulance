@@ -356,8 +356,9 @@ const advanceOfferAfterDecline = async ({ bookingId, action, expectedDriverId = 
         await releaseAmbulance(previousAmbulanceId, session);
       }
 
-      const next = await findNextEligibleCandidate({
-        requestedCategory: booking.requestedCategory,
+const next = await findNextEligibleCandidate({
+  bookingId: booking._id,
+  requestedCategory: booking.requestedCategory,
         requiredFacilities: booking.requiredFacilities || [],
         pickup: booking.pickup,
         excludedDriverIds,

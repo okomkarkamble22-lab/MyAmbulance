@@ -8,6 +8,7 @@ import ApiError from '../utils/ApiError.js';
 import { joinRoleRooms, resolveRoleRoomMetadata } from './notificationSocket.js';
 import { registerTrackingHandlers } from './trackingSocket.js';
 import { setSocketServer } from './realtimeEvents.js';
+import { registerDriverSocket, unregisterDriverSocket } from './driverPresence.js';
 
 const getCookieToken = (header = '') => {
   const pair = header
@@ -62,10 +63,21 @@ export const initializeSocket = (httpServer) => {
     }
   });
 
-  io.on('connection', (socket) => {
-    joinRoleRooms(socket);
-    registerTrackingHandlers(io, socket);
+io.on('connection', (socket) => {
+  joinRoleRooms(socket);
+
+  if (socket.driverId) {
+    registerDriverSocket(socket.driverId, socket.id);
+  }
+
+  registerTrackingHandlers(io, socket);
+
+  socket.on('disconnect', () => {
+    if (socket.driverId) {
+      unregisterDriverSocket(socket.driverId, socket.id);
+    }
   });
+});
 
   return io;
 };

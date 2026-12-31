@@ -5,6 +5,9 @@ import Hospital from '../models/Hospital.js';
 import Driver from '../models/Driver.js';
 import User, { USER_ROLES } from '../models/User.js';
 import ApiError from '../utils/ApiError.js';
+import Location from '../models/Location.js';
+import environment from '../config/environment.js';
+import { isDriverOnline } from '../sockets/driverPresence.js';
 import {
   buildInitialDispatch,
   cancelOfferTimeout,
@@ -43,6 +46,55 @@ const assertDriverEligible = async (driverId, session) => {
   const driverUser = await userQuery;
   if (!driverUser?.isActive || !driverUser.isVerified) throw new ApiError(409, 'Assigned Driver account is unavailable');
   return driver._id;
+};
+const assertDriverDispatchEligible = async (driverId, ambulance, session) => {
+  if (!isDriverOnline(driverId.toString())) {
+    throw new ApiError(409, 'Assigned Driver is currently offline');
+  }
+
+  const driverQuery = Driver.findById(driverId)
+    .select('+assignedAmbulance');
+  driverQuery.session(session);
+
+  const driver = await driverQuery;
+
+  if (!driver?.assignedAmbulance
+    || !sameId(driver.assignedAmbulance, ambulance._id)) {
+    throw new ApiError(409, 'Assigned Driver is not assigned to this Ambulance');
+  }
+
+  const activeBookingQuery = Booking.exists({
+    status: { $in: ACTIVE_BOOKING_STATUSES },
+    $or: [
+      { driver: driverId },
+      { ambulance: ambulance._id }
+    ]
+  });
+  activeBookingQuery.session(session);
+
+  if (await activeBookingQuery) {
+    throw new ApiError(409, 'Assigned Driver or Ambulance already has an active booking');
+  }
+
+  const locationQuery = Location.findOne({ ambulance: ambulance._id })
+    .sort({ recordedAt: -1, _id: -1 })
+    .select('location recordedAt');
+
+  locationQuery.session(session);
+
+  const latestLocation = await locationQuery;
+
+  if (!latestLocation?.recordedAt) {
+    throw new ApiError(409, 'Assigned Driver has not shared a GPS location');
+  }
+
+  const locationAgeMs = Date.now() - new Date(latestLocation.recordedAt).getTime();
+
+  if (!Number.isFinite(locationAgeMs)
+    || locationAgeMs < 0
+    || locationAgeMs > environment.locationStaleAfterMs) {
+    throw new ApiError(409, 'Assigned Driver GPS location is stale');
+  }
 };
 
 const makeIdempotencyFingerprint = (input) => JSON.stringify({
@@ -133,7 +185,7 @@ export const createBooking = async (user, input, idempotencyKey) => {
         }
       }
       const driverId = await assertDriverEligible(ambulance.assignedDriver, session);
-
+      await assertDriverDispatchEligible(driverId, ambulance, session);
       const reserved = await Ambulance.findOneAndUpdate({
         _id: ambulance._id,
         isActive: true,
