@@ -21,5 +21,11 @@ router.get('/overview', asyncHandler(adminController.overview));
 router.get('/users', asyncHandler(adminController.users));
 router.get('/drivers', asyncHandler(adminController.drivers));
 router.patch('/drivers/:driverId/verification', driverVerificationValidator, validateMiddleware, asyncHandler(adminController.verifyDriver));
+router.patch('/users/:userId/status', [
+  param('userId').isMongoId(),
+  body('isActive').optional().isBoolean().toBoolean(),
+  body('isVerified').optional().isBoolean().toBoolean(),
+  checkExact(['isActive', 'isVerified'].map((field) => body(field).optional()), { locations: ['body'] })
+], validateMiddleware, asyncHandler(adminController.updateUserStatus));
 
 export default router;

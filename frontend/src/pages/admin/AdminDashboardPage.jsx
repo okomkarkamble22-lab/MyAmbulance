@@ -4,8 +4,9 @@ import DashboardShell from '../../components/dashboard/DashboardShell.jsx';
 import AdminLiveMonitor from '../../components/dashboard/AdminLiveMonitor.jsx';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
 import Loader from '../../components/common/Loader.jsx';
-import { getAdminOverview, listAdminDrivers, updateDriverVerification } from '../../services/admin.js';
+import { getAdminOverview, listAdminDrivers, listAdminUsers, updateDriverVerification, updateUserStatus } from '../../services/admin.js';
 import { approveHospital, listHospitals } from '../../services/hospital.js';
+import { listAmbulances, updateAmbulanceAvailability, updateAmbulanceStatus } from '../../services/ambulance.js';
 import { listBookings } from '../../services/booking.js';
 import { useSocket } from '../../context/SocketContext.jsx';
 
@@ -17,6 +18,8 @@ const AdminDashboardPage = () => {
   const [hospitals, setHospitals] = useState([]);
   const [drivers, setDrivers] = useState([]);
   const [bookings, setBookings] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [ambulances, setAmbulances] = useState([]);
   const [bookingFilter, setBookingFilter] = useState('ALL');
   const [state, setState] = useState('loading');
   const [error, setError] = useState('');
@@ -24,16 +27,20 @@ const AdminDashboardPage = () => {
   const load = async () => {
     setState('loading');
     try {
-      const [overviewRes, hospitalsRes, driversRes, bookingsRes] = await Promise.all([
+      const [overviewRes, hospitalsRes, driversRes, bookingsRes, usersRes, ambulancesRes] = await Promise.all([
         getAdminOverview(),
         listHospitals({ limit: 50 }),
         listAdminDrivers(),
-        listBookings({ limit: 25 })
+        listBookings({ limit: 25 }),
+        listAdminUsers({ limit: 50 }),
+        listAmbulances({ limit: 100 })
       ]);
       setOverview(overviewRes.data.data.overview);
       setHospitals(hospitalsRes.data.data.items || []);
       setDrivers(driversRes.data.data.items || []);
       setBookings(bookingsRes.data.data.items || []);
+      setUsers(usersRes.data.data.items || []);
+      setAmbulances(ambulancesRes.data.data.items || []);
       setState('ready');
     } catch (requestError) {
       setError(messageOf(requestError, 'Admin dashboard could not be loaded.'));
@@ -103,6 +110,27 @@ const AdminDashboardPage = () => {
       setDrivers((current) => current.map((d) => (d.id === driverId ? data.data.driver : d)));
     } catch (requestError) {
       setError(messageOf(requestError, 'Driver verification could not be updated.'));
+    }
+  };
+
+  const changeUserStatus = async (userId, payload) => {
+    try {
+      const { data } = await updateUserStatus(userId, payload);
+      setUsers((current) => current.map((user) => (user.id === userId || user._id === userId ? data.data.user : user)));
+    } catch (requestError) {
+      setError(messageOf(requestError, 'User status could not be updated.'));
+    }
+  };
+
+  const changeAmbulance = async (ambulance, type, value) => {
+    try {
+      const response = type === 'status'
+        ? await updateAmbulanceStatus(ambulance.id, value)
+        : await updateAmbulanceAvailability(ambulance.id, value);
+      const updated = response.data.data.ambulance;
+      setAmbulances((current) => current.map((item) => (item.id === ambulance.id ? updated : item)));
+    } catch (requestError) {
+      setError(messageOf(requestError, 'Ambulance status could not be updated.'));
     }
   };
 
@@ -220,6 +248,34 @@ const AdminDashboardPage = () => {
                       </button>
                     )}
                   </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {state === 'ready' && (
+        <div className="mt-6 grid gap-6 lg:grid-cols-2">
+          <section className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+            <h2 className="text-lg font-bold text-[#171717]">Users</h2>
+            <div className="mt-4 grid gap-2">
+              {users.map((user) => (
+                <div key={user.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-neutral-200 p-3 text-sm">
+                  <div><p className="font-bold">{user.name}</p><p className="text-xs text-[#525252]">{user.role} · {user.email}</p></div>
+                  <button type="button" disabled={user.role === 'ADMIN'} onClick={() => void changeUserStatus(user.id, { isActive: !user.isActive })} className="rounded-lg bg-[#171717] px-2.5 py-1.5 text-xs font-bold text-white disabled:opacity-40">{user.isActive ? 'Deactivate' : 'Activate'}</button>
+                </div>
+              ))}
+            </div>
+          </section>
+          <section className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+            <h2 className="text-lg font-bold text-[#171717]">Ambulances</h2>
+            <div className="mt-4 grid gap-2">
+              {ambulances.map((ambulance) => (
+                <div key={ambulance.id} className="rounded-xl border border-neutral-200 p-3 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2"><b>{ambulance.registrationNumber}</b><StatusBadge status={ambulance.availabilityStatus} /></div>
+                  <p className="mt-1 text-xs text-[#525252]">{ambulance.category} · {ambulance.operationalStatus}</p>
+                  <div className="mt-2 flex gap-2"><button type="button" onClick={() => void changeAmbulance(ambulance, 'status', ambulance.operationalStatus === 'READY' ? 'MAINTENANCE' : 'READY')} className="rounded-lg border border-neutral-300 px-2 py-1 text-xs font-bold">{ambulance.operationalStatus === 'READY' ? 'Maintenance' : 'Ready'}</button><button type="button" onClick={() => void changeAmbulance(ambulance, 'availability', ambulance.availabilityStatus === 'AVAILABLE' ? 'UNAVAILABLE' : 'AVAILABLE')} className="rounded-lg bg-[#171717] px-2 py-1 text-xs font-bold text-white">{ambulance.availabilityStatus === 'AVAILABLE' ? 'Take offline' : 'Make available'}</button></div>
                 </div>
               ))}
             </div>

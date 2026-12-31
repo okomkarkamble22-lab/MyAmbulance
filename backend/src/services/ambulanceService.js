@@ -19,6 +19,7 @@ const isManager = (user) => user?.role === USER_ROLES.ADMIN || user?.role === US
 const safe = (doc) => {
   if (!doc) return null;
   const result = typeof doc.toObject === 'function' ? doc.toObject() : { ...doc };
+  result.id = result._id?.toString?.() || result.id;
   delete result.password;
   if (result.hospital) {
     result.hospital = typeof result.hospital.toObject === 'function' ? result.hospital.toObject() : { ...result.hospital };

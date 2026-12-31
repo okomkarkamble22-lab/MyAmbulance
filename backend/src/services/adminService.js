@@ -22,7 +22,7 @@ export const listUsers = async ({ page = 1, limit = 50 } = {}) => {
     User.find().select('name email phone role isActive isVerified createdAt updatedAt').sort({ createdAt: -1 }).skip((safePage - 1) * safeLimit).limit(safeLimit),
     User.countDocuments()
   ]);
-  return { items, page: safePage, limit: safeLimit, total };
+  return { items: items.map((user) => ({ id: user._id.toString(), name: user.name, email: user.email, phone: user.phone, role: user.role, isActive: user.isActive, isVerified: user.isVerified, createdAt: user.createdAt, updatedAt: user.updatedAt })), page: safePage, limit: safeLimit, total };
 };
 
 export const listDrivers = () => driverService.listDrivers();
@@ -33,4 +33,14 @@ export const updateDriverVerification = async (driverId, updates) => {
   return driverService.updateDriverVerification(driverId, updates);
 };
 
-export default { getOverview, listUsers, listDrivers, updateDriverVerification };
+export const updateUserStatus = async (userId, updates) => {
+  const user = await User.findById(userId).select('name email phone role isActive isVerified createdAt updatedAt');
+  if (!user) throw new ApiError(404, 'User not found');
+  if (user.role === 'ADMIN' && updates.isActive === false) throw new ApiError(403, 'Admin accounts cannot be deactivated here');
+  if (updates.isActive !== undefined) user.isActive = updates.isActive;
+  if (updates.isVerified !== undefined) user.isVerified = updates.isVerified;
+  await user.save();
+  return user;
+};
+
+export default { getOverview, listUsers, listDrivers, updateDriverVerification, updateUserStatus };
