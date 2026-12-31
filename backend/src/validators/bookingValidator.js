@@ -3,7 +3,7 @@ import { AMBULANCE_CATEGORIES, AMBULANCE_FACILITIES, BOOKING_STATUSES } from '..
 
 export const bookingCreateValidator = [
   body('ambulanceId').isMongoId(),
-  body('destinationHospitalId').isMongoId(),
+  body('destinationHospitalId').optional().isMongoId(),
   body('pickup').isObject(),
   body('pickup.description').isString().trim().isLength({ min: 3, max: 500 }),
   body('pickup.latitude').isFloat({ min: -90, max: 90 }).toFloat(),

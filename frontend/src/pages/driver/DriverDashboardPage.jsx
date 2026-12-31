@@ -337,7 +337,7 @@ const DriverDashboardPage = () => {
                       <div>
                         <dt className="text-xs text-[#525252]">Destination hospital</dt>
                         <dd className="mt-0.5 font-semibold text-[#171717]">
-                          {offer.destinationHospital?.name || 'Approved destination hospital'}
+                          {offer.destinationHospital?.name || 'Not specified'}
                         </dd>
                       </div>
                       <div>

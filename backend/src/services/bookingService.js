@@ -47,7 +47,9 @@ const assertDriverEligible = async (driverId, session) => {
 
 const makeIdempotencyFingerprint = (input) => JSON.stringify({
   ambulanceId: input.ambulanceId.toString(),
-  destinationHospitalId: input.destinationHospitalId.toString(),
+  destinationHospitalId: input.destinationHospitalId
+    ? input.destinationHospitalId.toString()
+    : null,
   pickup: { description: input.pickup.description.trim(), latitude: Number(input.pickup.latitude), longitude: Number(input.pickup.longitude) },
   requestedCategory: input.requestedCategory,
   requiredFacilities: [...(input.requiredFacilities || [])].sort()
@@ -119,11 +121,16 @@ export const createBooking = async (user, input, idempotencyKey) => {
       if (!operatorHospital?.isActive || operatorHospital.approvalStatus !== HOSPITAL_APPROVAL_STATUS.APPROVED) {
         throw new ApiError(409, 'Ambulance operator Hospital is not active and approved');
       }
-      const destinationQuery = Hospital.findById(input.destinationHospitalId);
-      destinationQuery.session(session);
-      const destination = await destinationQuery;
-      if (!destination?.isActive || destination.approvalStatus !== HOSPITAL_APPROVAL_STATUS.APPROVED) {
-        throw new ApiError(409, 'Destination Hospital is not active and approved');
+                  let destination = null;
+
+      if (input.destinationHospitalId) {
+        const destinationQuery = Hospital.findById(input.destinationHospitalId);
+        destinationQuery.session(session);
+        destination = await destinationQuery;
+
+        if (!destination?.isActive || destination.approvalStatus !== HOSPITAL_APPROVAL_STATUS.APPROVED) {
+          throw new ApiError(409, 'Destination Hospital is not active and approved');
+        }
       }
       const driverId = await assertDriverEligible(ambulance.assignedDriver, session);
 
@@ -139,7 +146,7 @@ export const createBooking = async (user, input, idempotencyKey) => {
         user: user._id,
         ambulance: ambulance._id,
         driver: driverId,
-        destinationHospital: destination._id,
+        destinationHospital: destination?._id || undefined,
         pickup: {
           description: input.pickup.description,
           location: { type: 'Point', coordinates: [Number(input.pickup.longitude), Number(input.pickup.latitude)] }
