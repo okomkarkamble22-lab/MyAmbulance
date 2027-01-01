@@ -122,9 +122,13 @@ const BookingDetailsPage = () => {
   const pickup = useMemo(() => toLatLngTuple(booking?.pickup?.location), [booking?.pickup?.location]);
   const ambulance = useMemo(() => toLatLngTuple(location), [location]);
   const destination = useMemo(() => toLatLngTuple(hospital?.location || hospital), [hospital]);
-  const canWatchSimulation = booking?.status === 'COMPLETED' && Boolean(pickup && destination);
+  // The demo belongs to the User's active booking view. It starts as soon as a
+  // Driver accepts and is removed when the real booking reaches a terminal
+  // state. Completed rides must remain a normal ride-summary view.
+  const canRunSimulation = ['ACCEPTED', 'ARRIVED', 'IN_PROGRESS'].includes(booking?.status)
+    && Boolean(pickup && destination);
   const demo = useRideSimulation({
-    enabled: demoMode && canWatchSimulation,
+    enabled: demoMode && canRunSimulation,
     bookingId,
     pickup,
     destination
@@ -133,6 +137,14 @@ const BookingDetailsPage = () => {
   useEffect(() => {
     setDemoMode(false);
   }, [bookingId]);
+
+  useEffect(() => {
+    if (canRunSimulation) {
+      setDemoMode(true);
+    } else {
+      setDemoMode(false);
+    }
+  }, [booking?.status, canRunSimulation]);
 
   const routeTarget = booking?.status === 'IN_PROGRESS' ? destination : pickup;
   const routeOrigin = booking?.status === 'IN_PROGRESS' ? pickup : ambulance;
@@ -334,15 +346,6 @@ const BookingDetailsPage = () => {
             )}
 
             <div className="mt-5">
-              {canWatchSimulation && !demoMode && (
-                <button
-                  type="button"
-                  onClick={() => setDemoMode(true)}
-                  className="mb-4 inline-flex items-center rounded-lg bg-[#171717] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#333]"
-                >
-                  Watch ride simulation
-                </button>
-              )}
               {demoMode && (
                 <div className="mb-4 rounded-xl border border-orange-200 bg-[#FFF1E8] p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
