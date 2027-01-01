@@ -12,7 +12,7 @@
 .booking-map .leaflet-tile-pane{filter:grayscale(1) contrast(.7) brightness(1.18)}
 
 /* Find Ambulance / results composition */
-.booking-workspace{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(390px,.92fr);gap:18px;padding:28px 32px;background:#f7f4ef;min-height:calc(100dvh - 76px);height:auto;overflow:visible}
+.booking-workspace{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(390px,.92fr);gap:18px;padding:28px 32px;background:#f7f4ef;min-height:calc(100dvh - 76px);height:auto;overflow:visible}.finding-drivers-popup{position:fixed;inset:0;z-index:3000;display:grid;place-items:center;padding:20px;background:#17171766}.finding-drivers-card{width:min(100%,420px);padding:30px;border-radius:20px;background:#fff;text-align:center;box-shadow:0 20px 60px #17171733}.finding-drivers-card h2{margin:16px 0 8px;font-size:21px;color:#171717}.finding-drivers-card p{margin:0;color:#6b665f;font-size:13px;line-height:1.5}.finding-drivers-spinner{display:block;width:42px;height:42px;margin:auto;border:4px solid #f8d4cf;border-top-color:#c91f1f;border-radius:50%;animation:booking-spin 1s linear infinite}
 .booking-map{grid-column:1;grid-row:1;position:relative;inset:auto;height:680px;border:1px solid #e5dfd8;border-radius:22px;overflow:hidden;box-shadow:0 10px 30px #1717170d;background:#e8eee8}
 .booking-map>.relative{height:100%}
 .booking-map-caption{left:22px;bottom:22px;transform:none;border-radius:999px;font-weight:600}

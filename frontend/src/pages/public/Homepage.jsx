@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import api from '../../services/api.js';
+import { createBooking } from '../../services/booking.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { Activity, Ambulance, ArrowRight, BadgeCheck, BriefcaseMedical, ChevronDown, HeartPulse, MapPin, Menu, Navigation, Phone, Search, ShieldCheck, Stethoscope, Users, Wind, X, Zap } from 'lucide-react';
 import ambulanceImage from '../../assets/login/page-ambulance.png';
@@ -62,6 +63,8 @@ const Homepage = ({ findAmbulance = false }) => {
   const [radiusKm, setRadiusKm] = useState(25);
   const [bookingMessage, setBookingMessage] = useState('');
   const [locationBusy, setLocationBusy] = useState(false);
+  const [searchingPopup, setSearchingPopup] = useState(false);
+  const locationAttempted = useRef(false);
   useEffect(() => {
     let active = true;
     setDropdownHospitalState('loading');
@@ -80,35 +83,63 @@ const Homepage = ({ findAmbulance = false }) => {
   }, [hospitalSearch]);
 
   const requestPickupLocation = () => {
+    if (locationBusy) return;
+    locationAttempted.current = true;
     setBookingMessage('');
     if (!navigator.geolocation) { setBookingMessage('Location permission is unavailable in this browser.'); return; }
     setLocationBusy(true);
     navigator.geolocation.getCurrentPosition(({ coords }) => {
       setLocationBusy(false);
-      setPickupCoordinates({ latitude: coords.latitude, longitude: coords.longitude });
+      const nextCoordinates = { latitude: coords.latitude, longitude: coords.longitude };
+      setPickupCoordinates(nextCoordinates);
       setForm((current) => ({ ...current, pickup: `${coords.latitude.toFixed(5)}, ${coords.longitude.toFixed(5)}` }));
+      if (findAmbulance) void submitBooking(null, nextCoordinates);
     }, (error) => { setLocationBusy(false); setBookingMessage(error.code === 1 ? 'Location access denied. Tap the map to set your pickup.' : 'Could not get your location. Tap the map or try again.'); }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
   };
 
-  const submitBooking = async (event) => {
-    event.preventDefault();
-    if (!pickupCoordinates) { setBookingMessage('Use “Use my location” to provide pickup coordinates before searching.'); return; }
+  const submitBooking = async (event, requestedCoordinates = pickupCoordinates) => {
+    event?.preventDefault();
+    if (!requestedCoordinates) { setBookingMessage('Location access is required to find nearby ambulances.'); return; }
     setBookingMessage('');
     setAmbulances([]);
     setSearchState('loading');
+    setSearchingPopup(true);
     try {
       const { data } = await api.get('/ambulances/search', { params: {
-        latitude: pickupCoordinates.latitude, longitude: pickupCoordinates.longitude,
+        latitude: requestedCoordinates.latitude, longitude: requestedCoordinates.longitude,
         category: form.type, facility: selectedFacilities, radiusKm, 
       } });
-      setAmbulances(data.data.items);
-      setSearchState(data.data.items.length ? 'results' : 'empty');
+      const availableAmbulances = data.data.items || [];
+      setAmbulances(availableAmbulances);
+      setSearchState(availableAmbulances.length ? 'results' : 'empty');
       setBookingMessage('');
+      if (availableAmbulances.length && user?.role === 'PATIENT' && form.hospital) {
+        const key = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`;
+        const bookingResponse = await createBooking({
+          ambulanceId: availableAmbulances[0].id,
+          destinationHospitalId: form.hospital,
+          pickup: {
+            description: form.pickup.trim() || `Current location (${requestedCoordinates.latitude.toFixed(5)}, ${requestedCoordinates.longitude.toFixed(5)})`,
+            latitude: requestedCoordinates.latitude,
+            longitude: requestedCoordinates.longitude
+          },
+          requestedCategory: form.type,
+          requiredFacilities: selectedFacilities
+        }, key);
+        navigate(`/patient/ride/${bookingResponse.data.data.booking.id}`, { state: { justRequested: true } });
+        return;
+      }
+      if (availableAmbulances.length && !form.hospital) setBookingMessage('Choose a destination hospital to send the request to an available Driver.');
     } catch {
       setSearchState('error');
       setBookingMessage('Ambulance search failed. Please try again.');
+    } finally {
+      setSearchingPopup(false);
     }
   };
+  useEffect(() => {
+    if (findAmbulance && !pickupCoordinates && !locationAttempted.current) requestPickupLocation();
+  }, [findAmbulance, pickupCoordinates]);
   const closeMenu = () => setMenuOpen(false);
 
   useEffect(() => {
@@ -149,6 +180,7 @@ const Homepage = ({ findAmbulance = false }) => {
 
     <main>
       {findAmbulance ? <HomeBookingScreen form={form} setForm={setForm} pickup={pickupCoordinates} setPickup={setPickupCoordinates} hospitals={dropdownHospitals} hospitalState={dropdownHospitalState} ambulances={ambulances} searchState={searchState} setSearchState={setSearchState} setAmbulances={setAmbulances} message={bookingMessage} setMessage={setBookingMessage} locationBusy={locationBusy} onLocate={requestPickupLocation} onSearch={submitBooking} user={user} facilities={selectedFacilities} setFacilities={setSelectedFacilities} radiusKm={radiusKm} setRadiusKm={setRadiusKm}/> : <HomeHero form={form} setForm={setForm} hospitals={dropdownHospitals} hospitalState={dropdownHospitalState} onSearch={openSearch} onLocate={requestPickupLocation} locationBusy={locationBusy} message={bookingMessage}/>} 
+      {findAmbulance && searchingPopup && <div className="finding-drivers-popup" role="status" aria-live="polite"><div className="finding-drivers-card"><span className="finding-drivers-spinner"/><h2>Finding available Drivers near you</h2><p>We are checking nearby ambulances and sending your request to an active Driver.</p></div></div>}
 
       {!findAmbulance && <>
       <section className="hp-section hp-types" id="ambulance-types"><div className="hp-container"><SectionHeading eyebrow="Ambulance Types" title="Choose the Right Ambulance" description="Choose a supported ambulance category to filter nearby search results." /><div className="hp-type-grid">{ambulanceTypes.map(({ code, name, description, icon: Icon }) => <article className="hp-type-card" key={code}><div className="hp-type-art"><span>{code}</span><Ambulance /><i><Icon /></i></div><div className="hp-type-content"><h3>{name} <small>{code}</small></h3><p>{description}</p><button type="button" onClick={() => selectType(code)} className="hp-button hp-button-outline">Use this type <ArrowRight size={17} /></button></div></article>)}</div></div></section>
