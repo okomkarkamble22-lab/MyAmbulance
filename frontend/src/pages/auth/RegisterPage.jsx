@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import brandLogo from '../../images/myambulance-logo.png';
 import { Eye, EyeOff, MailCheck } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
@@ -7,6 +7,7 @@ import authApi from '../../services/auth.js';
 
 const RegisterPage = () => {
   const { register } = useAuth();
+  const navigate = useNavigate();
   const [form, setForm] = useState({ role: 'PATIENT', name: '', email: '', phone: '', password: '', confirmPassword: '', hospitalName: '', address: '', city: '', state: '', postalCode: '', contactPhone: '', publicEmail: '', latitude: '18.5204', longitude: '73.8567' });
   const [showPassword, setShowPassword] = useState(false);
   const [submittedEmail, setSubmittedEmail] = useState('');
@@ -35,6 +36,10 @@ const RegisterPage = () => {
         : role === 'HOSPITAL'
           ? (await authApi.registerHospital(payload)).data.data
           : await register(userPayload);
+      if (!result?.verificationRequired && !result?.pendingApproval) {
+        navigate('/login/user', { replace: true, state: { notice: 'Account created. You can sign in now.' } });
+        return;
+      }
       setPendingApproval(Boolean(result?.pendingApproval));
       setSubmittedEmail(form.email.trim());
     } catch (requestError) {

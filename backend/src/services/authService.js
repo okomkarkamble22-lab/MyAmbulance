@@ -16,11 +16,13 @@ export const register = async ({ name, email, phone, password }) => {
     if (existingUser.isVerified || existingUser.role !== USER_ROLES.PATIENT) {
       throw new ApiError(409, 'An account with this email already exists');
     }
-    await resendVerification(normalizedEmail);
-    return { user: safeUser(existingUser), pendingApproval: false, verificationRequired: true, resent: true };
+    // Email verification is temporarily disabled for User accounts.
+    existingUser.isVerified = true;
+    existingUser.emailVerificationToken = undefined;
+    existingUser.emailVerificationExpires = undefined;
+    await existingUser.save({ validateBeforeSave: false });
+    return { user: safeUser(existingUser), pendingApproval: false, verificationRequired: false };
   }
-
-  const rawToken = crypto.randomBytes(32).toString('hex');
 
   const user = await User.create({
     name,
@@ -29,23 +31,10 @@ export const register = async ({ name, email, phone, password }) => {
     password,
     role: USER_ROLES.PATIENT,
     isActive: true,
-    isVerified: false,
-    emailVerificationToken: crypto.createHash('sha256').update(rawToken).digest('hex'),
-    emailVerificationExpires: new Date(Date.now() + environment.emailVerificationExpiresMs)
+    isVerified: true
   });
 
-  try {
-    const delivered = await emailService.sendVerificationEmail({ email: user.email, token: rawToken });
-    if (delivered === false) throw new Error('Verification email delivery is unavailable');
-  } catch (error) {
-    user.emailVerificationToken = undefined;
-    user.emailVerificationExpires = undefined;
-    await user.save({ validateBeforeSave: false });
-    console.error(`Verification email delivery failed: ${error.message}`);
-    throw new ApiError(503, 'Your account was created, but verification email delivery failed. Please request another verification email later.');
-  }
-
-  return { user: safeUser(user), pendingApproval: false, verificationRequired: true };
+  return { user: safeUser(user), pendingApproval: false, verificationRequired: false };
 };
 
 const assertNewEmail = async (email) => {
@@ -135,7 +124,6 @@ export const login = async ({ email, password, accountType = 'USER' }) => {
   if (accountType === 'USER' && user.role === USER_ROLES.DRIVER) throw new ApiError(401, 'Use the ambulance driver login');
   if (accountType === 'USER' && user.role === USER_ROLES.ADMIN) throw new ApiError(401, 'Use the administrator login');
   if (!user.isActive) throw new ApiError(403, 'This account is pending approval or inactive');
-  if (user.role === USER_ROLES.PATIENT && !user.isVerified) throw new ApiError(403, 'Please verify your email before signing in');
   return { user: safeUser(user), token: generateToken(user) };
 };
 
