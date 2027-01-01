@@ -25,6 +25,7 @@ const environment = {
   locationStaleAfterMs: Number(process.env.LOCATION_STALE_AFTER_MS) || 60 * 1000,
   dispatchOfferTimeoutMs: Number(process.env.DISPATCH_OFFER_TIMEOUT_MS) || 30 * 1000,
   dispatchSweepIntervalMs: Number(process.env.DISPATCH_SWEEP_INTERVAL_MS) || 5 * 1000
+  ,routingApiUrl: process.env.ROUTING_API_URL || 'https://router.project-osrm.org'
 };
 
 const isPlaceholderSecret = (value) => /(change[-_ ]?me|changethis|development[-_ ]?secret|dev[-_ ]?secret|placeholder|example|your[-_ ]|^secret$|^password$)/i.test(value.trim());

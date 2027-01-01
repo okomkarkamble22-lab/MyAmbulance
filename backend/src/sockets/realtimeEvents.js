@@ -19,6 +19,13 @@ const bookingPayload = (booking, event, extras = {}) => ({
   ...(booking.driverDetails ? { driverDetails: booking.driverDetails } : {}),
   ...(booking.ambulanceDetails ? { ambulanceDetails: booking.ambulanceDetails } : {}),
   ...(booking.destinationHospitalDetails ? { destinationHospitalDetails: booking.destinationHospitalDetails } : {}),
+  ...(booking.estimatedDistance != null ? { estimatedDistance: booking.estimatedDistance } : {}),
+  ...(booking.actualDistance != null ? { actualDistance: booking.actualDistance } : {}),
+  ...(booking.pricePerKm != null ? { pricePerKm: booking.pricePerKm } : {}),
+  ...(booking.estimatedFare != null ? { estimatedFare: booking.estimatedFare } : {}),
+  ...(booking.finalFare != null ? { finalFare: booking.finalFare } : {}),
+  ...(booking.fareCalculatedAt ? { fareCalculatedAt: booking.fareCalculatedAt } : {}),
+  ...(booking.simulation ? { simulation: booking.simulation } : {}),
   ...extras
 });
 

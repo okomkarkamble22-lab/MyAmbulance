@@ -5,6 +5,8 @@ import Hospital from '../models/Hospital.js';
 import Driver from '../models/Driver.js';
 import User, { USER_ROLES } from '../models/User.js';
 import ApiError from '../utils/ApiError.js';
+import calculateDistance from '../utils/calculateDistance.js';
+import { fetchRoadRoute } from './routeService.js';
 import {
   buildInitialDispatch,
   cancelOfferTimeout,
@@ -76,6 +78,10 @@ export const createBooking = async (user, input, idempotencyKey) => {
     if (existing) return existing;
   }
 
+  let route = null;
+  let routeDistances = null;
+  let estimatedFare = null;
+
   let session;
   try {
     session = await mongoose.startSession();
@@ -125,6 +131,16 @@ export const createBooking = async (user, input, idempotencyKey) => {
       if (!destination?.isActive || destination.approvalStatus !== HOSPITAL_APPROVAL_STATUS.APPROVED) {
         throw new ApiError(409, 'Destination Hospital is not active and approved');
       }
+      const hasDestinationCoordinates = Number.isFinite(destination.latitude) && Number.isFinite(destination.longitude);
+      if (hasDestinationCoordinates) {
+        route = await fetchRoadRoute(
+          { latitude: Number(input.pickup.latitude), longitude: Number(input.pickup.longitude) },
+          { latitude: destination.latitude, longitude: destination.longitude }
+        );
+        routeDistances = [0];
+        for (let index = 1; index < route.positions.length; index += 1) routeDistances.push(Number((routeDistances[index - 1] + (calculateDistance({ latitude: route.positions[index - 1][0], longitude: route.positions[index - 1][1] }, { latitude: route.positions[index][0], longitude: route.positions[index][1] }) || 0)).toFixed(4)));
+        estimatedFare = Number((route.distanceKm * 30).toFixed(2));
+      }
       const driverId = await assertDriverEligible(ambulance.assignedDriver, session);
 
       const reserved = await Ambulance.findOneAndUpdate({
@@ -146,6 +162,11 @@ export const createBooking = async (user, input, idempotencyKey) => {
         },
         requestedCategory: input.requestedCategory,
         requiredFacilities: input.requiredFacilities || [],
+        ...(route ? { estimatedDistance: route.distanceKm, pricePerKm: 30, estimatedFare, simulation: {
+          mode: 'SIMULATED', status: 'NOT_STARTED', currentRoute: route.positions,
+          routeDistances, currentRouteIndex: 0, totalRouteDistance: route.distanceKm,
+          distanceTravelled: 0, remainingDistance: route.distanceKm, lastUpdatedAt: new Date()
+        } } : {}),
         dispatch: buildInitialDispatch(driverId, ambulance._id),
         ...(idempotencyKey ? { idempotencyKey } : {})
       }], { session });
@@ -286,6 +307,29 @@ export const transitionBooking = async (bookingId, user, nextStatus, cancellatio
         throw new ApiError(409, 'A booking cannot be cancelled after it has started');
       }
 
+      if (nextStatus === BOOKING_STATUS.IN_PROGRESS && booking.simulation) {
+        booking.simulation.status = 'RUNNING';
+        booking.simulation.simulationStartedAt ||= new Date();
+        booking.simulation.lastUpdatedAt = new Date();
+      }
+      if (nextStatus === BOOKING_STATUS.COMPLETED) {
+        const completedAt = new Date();
+        const persistedDistance = booking.simulation?.totalRouteDistance || booking.estimatedDistance;
+        if (persistedDistance != null) {
+          booking.actualDistance = Number(persistedDistance.toFixed(2));
+          booking.finalFare = Number((booking.actualDistance * (booking.pricePerKm || 30)).toFixed(2));
+          booking.fareCalculatedAt = completedAt;
+        }
+        if (booking.simulation) {
+          booking.simulation.status = 'COMPLETED';
+          booking.simulation.currentRouteIndex = Math.max(0, (booking.simulation.currentRoute?.length || 1) - 1);
+          booking.simulation.distanceTravelled = booking.actualDistance;
+          booking.simulation.remainingDistance = 0;
+          booking.simulation.simulationCompletedAt = completedAt;
+          booking.simulation.lastUpdatedAt = completedAt;
+        }
+      }
+
       booking.status = nextStatus;
       if (timestampFor[nextStatus]) booking[timestampFor[nextStatus]] = new Date();
       if (nextStatus === BOOKING_STATUS.CANCELLED) {
@@ -315,4 +359,24 @@ export const transitionBooking = async (bookingId, user, nextStatus, cancellatio
   }
 };
 
-export default { createBooking, listBookings, getBooking, transitionBooking };
+export const updateSimulationProgress = async (bookingId, user, currentRouteIndex) => {
+  const booking = await Booking.findById(bookingId);
+  if (!booking) throw new ApiError(404, 'Booking not found');
+  await assertBookingAccess(booking, user);
+  if (booking.status !== BOOKING_STATUS.IN_PROGRESS) throw new ApiError(409, 'Simulation progress is only available during an active ride');
+  if (booking.simulation?.status === 'COMPLETED') return toBookingResponse(booking);
+  const routeLength = booking.simulation?.currentRoute?.length || 0;
+  const index = Math.max(0, Math.min(Number(currentRouteIndex), Math.max(0, routeLength - 1)));
+  const distances = booking.simulation.routeDistances || [];
+  const travelled = Number((distances[index] ?? (booking.simulation.totalRouteDistance * (routeLength > 1 ? index / (routeLength - 1) : 0))).toFixed(2));
+  booking.simulation.currentRouteIndex = index;
+  booking.simulation.distanceTravelled = travelled;
+  booking.simulation.remainingDistance = Number(Math.max(0, booking.simulation.totalRouteDistance - travelled).toFixed(2));
+  booking.simulation.status = index >= routeLength - 1 ? 'COMPLETED' : 'RUNNING';
+  booking.simulation.lastUpdatedAt = new Date();
+  if (booking.simulation.status === 'COMPLETED') booking.simulation.simulationCompletedAt ||= new Date();
+  await booking.save();
+  return toBookingResponse(booking);
+};
+
+export default { createBooking, listBookings, getBooking, transitionBooking, updateSimulationProgress };

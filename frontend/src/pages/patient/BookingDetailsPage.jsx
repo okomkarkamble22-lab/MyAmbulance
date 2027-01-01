@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Ambulance, Clock, ShieldCheck, UserCheck } from 'lucide-react';
 import DashboardShell from '../../components/dashboard/DashboardShell.jsx';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
 import Loader from '../../components/common/Loader.jsx';
 import LiveTrackingMap from '../../components/map/LiveTrackingMap.jsx';
-import { cancelBooking, getBooking } from '../../services/booking.js';
+import { cancelBooking, getBooking, updateSimulationProgress } from '../../services/booking.js';
 import { submitFeedback } from '../../services/feedback.js';
 import { getHospital } from '../../services/hospital.js';
 import { useSocket } from '../../context/SocketContext.jsx';
@@ -41,6 +41,7 @@ const BookingDetailsPage = () => {
   const [feedback, setFeedback] = useState({ rating: 5, comment: '' });
   const [feedbackSent, setFeedbackSent] = useState(false);
   const [simulatedPosition, setSimulatedPosition] = useState(null);
+  const lastPersistedSimulation = useRef({ index: -1, at: 0 });
 
   useEffect(() => {
     let mounted = true;
@@ -77,7 +78,9 @@ const BookingDetailsPage = () => {
       ...(event.dispatch ? { dispatch: event.dispatch } : {}),
       ...(event.driverDetails ? { driverDetails: event.driverDetails } : {}),
       ...(event.ambulanceDetails ? { ambulanceDetails: event.ambulanceDetails } : {}),
-      ...(event.destinationHospitalDetails ? { destinationHospitalDetails: event.destinationHospitalDetails } : {})
+      ...(event.destinationHospitalDetails ? { destinationHospitalDetails: event.destinationHospitalDetails } : {}),
+      ...(event.simulation ? { simulation: event.simulation } : {}),
+      ...(['estimatedDistance', 'actualDistance', 'pricePerKm', 'estimatedFare', 'finalFare', 'fareCalculatedAt'].reduce((next, key) => (event[key] != null ? { ...next, [key]: event[key] } : next), {}))
     } : current));
     if (event.status === 'ACCEPTED') {
       setDispatchNotice('Driver accepted your request! Live tracking is starting.');
@@ -127,6 +130,10 @@ const BookingDetailsPage = () => {
 
   // Only query an external road routing API when explicitly configured by environment variable.
   useEffect(() => {
+    if (booking?.status === 'IN_PROGRESS' && booking.simulation?.currentRoute?.length > 1) {
+      setRoadRoute({ available: true, positions: booking.simulation.currentRoute, distanceKm: booking.simulation.totalRouteDistance, durationSeconds: 60 });
+      return undefined;
+    }
     if (!environment.routingApiUrl || !routeOrigin || !routeTarget) {
       setRoadRoute(null);
       return undefined;
@@ -140,28 +147,33 @@ const BookingDetailsPage = () => {
         if (!controller.signal.aborted) setRoadRoute(null);
       });
     return () => controller.abort();
-  }, [routeOrigin?.[0], routeOrigin?.[1], routeTarget?.[0], routeTarget?.[1]]);
+  }, [booking?.status, booking?.simulation?.lastUpdatedAt, routeOrigin?.[0], routeOrigin?.[1], routeTarget?.[0], routeTarget?.[1]]);
 
   useEffect(() => {
     setSimulatedPosition(null);
     if (!roadRoute?.available || !roadRoute.positions?.length || !['ACCEPTED', 'IN_PROGRESS'].includes(booking?.status)) return undefined;
     const positions = roadRoute.positions;
-    const duration = Math.max(60000, (roadRoute.durationSeconds || 60) * 1000);
+    const startIndex = booking?.status === 'IN_PROGRESS' ? Math.min(booking.simulation?.currentRouteIndex || 0, positions.length - 1) : 0;
+    const duration = Math.max(60000, (roadRoute.durationSeconds || 60) * 1000) * Math.max(0.05, 1 - startIndex / Math.max(1, positions.length - 1));
     const startedAt = Date.now();
     const tick = () => {
       const progress = Math.min(1, (Date.now() - startedAt) / duration);
-      const scaled = progress * (positions.length - 1);
+      const scaled = startIndex + progress * (positions.length - 1 - startIndex);
       const index = Math.min(positions.length - 2, Math.floor(scaled));
       const remainder = scaled - index;
       const from = positions[index] || positions[0];
       const to = positions[index + 1] || positions[positions.length - 1];
       setSimulatedPosition([from[0] + (to[0] - from[0]) * remainder, from[1] + (to[1] - from[1]) * remainder]);
+      if (booking?.status === 'IN_PROGRESS' && (index !== lastPersistedSimulation.current.index) && Date.now() - lastPersistedSimulation.current.at >= 2000) {
+        lastPersistedSimulation.current = { index, at: Date.now() };
+        void updateSimulationProgress(bookingId, index).catch(() => {});
+      }
       return progress >= 1;
     };
     tick();
     const timer = setInterval(() => { if (tick()) clearInterval(timer); }, 1000);
     return () => clearInterval(timer);
-  }, [booking?.status, roadRoute]);
+  }, [booking?.status, booking?.simulation?.currentRouteIndex, bookingId, roadRoute]);
 
   const cancel = async () => {
     if (!window.confirm('Cancel this booking?')) return;
@@ -346,6 +358,8 @@ const BookingDetailsPage = () => {
                 <dd className="mt-1 font-semibold text-[#171717]">{new Date(booking.createdAt).toLocaleString()}</dd>
               </div>
             </dl>
+
+            {(booking.estimatedDistance != null || booking.finalFare != null) && <section className="mt-6 rounded-xl border border-green-200 bg-green-50 p-4"><h3 className="font-bold text-[#171717]">Ride pricing</h3><div className="mt-3 grid gap-2 text-sm sm:grid-cols-3"><span>Distance: <b>{booking.actualDistance ?? booking.estimatedDistance} km</b></span><span>Rate: <b>₹{booking.pricePerKm ?? 30}/km</b></span><span>{booking.finalFare != null ? 'Final fare' : 'Estimated fare'}: <b>₹{booking.finalFare ?? booking.estimatedFare}</b></span></div></section>}
 
             {error && <p className="mt-5 text-sm text-[#B91C1C]">{error}</p>}
             {['PENDING', 'ACCEPTED', 'ARRIVED'].includes(booking.status) && (

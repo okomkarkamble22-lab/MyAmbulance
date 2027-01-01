@@ -60,4 +60,10 @@ export const cancelBooking = async (request, response) => {
   return response.json(new ApiResponse({ booking }, 'Booking cancelled'));
 };
 
-export default { createBooking, listBookings, getBooking, acceptBooking, rejectBooking, updateBookingStatus, cancelBooking };
+export const updateSimulation = async (request, response) => {
+  const booking = await bookingService.updateSimulationProgress(request.params.bookingId, request.user, request.body.currentRouteIndex);
+  void emitBookingEvent(booking, 'simulation');
+  return response.json(new ApiResponse({ booking }, 'Simulation progress saved'));
+};
+
+export default { createBooking, listBookings, getBooking, acceptBooking, rejectBooking, updateBookingStatus, cancelBooking, updateSimulation };

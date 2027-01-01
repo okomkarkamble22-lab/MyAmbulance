@@ -132,6 +132,26 @@ const bookingSchema = new mongoose.Schema({
   startedAt: Date,
   completedAt: Date,
   cancelledAt: Date,
+  estimatedDistance: { type: Number, min: 0 },
+  actualDistance: { type: Number, min: 0 },
+  pricePerKm: { type: Number, min: 0, default: 30 },
+  estimatedFare: { type: Number, min: 0 },
+  finalFare: { type: Number, min: 0 },
+  fareCalculatedAt: Date,
+  simulation: {
+    mode: { type: String, enum: ['REAL', 'SIMULATED'] },
+    status: { type: String, enum: ['NOT_STARTED', 'RUNNING', 'PAUSED', 'COMPLETED'] },
+    currentRoute: { type: [[Number]], default: undefined },
+    routeDistances: { type: [Number], default: undefined },
+    currentRouteIndex: { type: Number, min: 0, default: 0 },
+    totalRouteDistance: { type: Number, min: 0 },
+    distanceTravelled: { type: Number, min: 0, default: 0 },
+    remainingDistance: { type: Number, min: 0 },
+    simulationStartedAt: Date,
+    simulationPausedAt: Date,
+    simulationCompletedAt: Date,
+    lastUpdatedAt: Date
+  },
   idempotencyKey: { type: String, trim: true, minlength: 1, maxlength: 128, select: false },
   // Derived reservation key. The unique sparse index permits one active
   // booking per Ambulance; terminal bookings clear it in the validate hook.

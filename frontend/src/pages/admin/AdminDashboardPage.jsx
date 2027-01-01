@@ -337,6 +337,7 @@ const AdminDashboardPage = () => {
                   {booking.dispatch?.rejectedCount > 0 && ` · ${booking.dispatch.rejectedCount} rejected`}
                   {booking.dispatch?.timedOutCount > 0 && ` · ${booking.dispatch.timedOutCount} timed out`}
                 </p>
+                {(booking.actualDistance != null || booking.finalFare != null || booking.simulation?.mode) && <p className="mt-1 text-xs text-[#525252]">{booking.actualDistance ?? booking.estimatedDistance ?? '—'} km · ₹{booking.finalFare ?? booking.estimatedFare ?? '—'} · {booking.simulation?.mode || 'REAL'}</p>}
               </div>
             ))}
           </div>
