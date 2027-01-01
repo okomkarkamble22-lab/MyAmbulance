@@ -10,6 +10,7 @@ import { submitFeedback } from '../../services/feedback.js';
 import { getHospital } from '../../services/hospital.js';
 import { useSocket } from '../../context/SocketContext.jsx';
 import { useBookingTracking } from '../../hooks/useBookingTracking.js';
+import useRideSimulation from '../../hooks/useRideSimulation.js';
 import environment from '../../config/environment.js';
 import {
   calculateStraightLineDistanceKm,
@@ -41,6 +42,7 @@ const BookingDetailsPage = () => {
   const [feedback, setFeedback] = useState({ rating: 5, comment: '' });
   const [feedbackSent, setFeedbackSent] = useState(false);
   const [simulatedPosition, setSimulatedPosition] = useState(null);
+  const [demoMode, setDemoMode] = useState(false);
   const lastPersistedSimulation = useRef({ index: -1, at: 0 });
 
   useEffect(() => {
@@ -120,6 +122,17 @@ const BookingDetailsPage = () => {
   const pickup = useMemo(() => toLatLngTuple(booking?.pickup?.location), [booking?.pickup?.location]);
   const ambulance = useMemo(() => toLatLngTuple(location), [location]);
   const destination = useMemo(() => toLatLngTuple(hospital?.location || hospital), [hospital]);
+  const canWatchSimulation = booking?.status === 'COMPLETED' && Boolean(pickup && destination);
+  const demo = useRideSimulation({
+    enabled: demoMode && canWatchSimulation,
+    bookingId,
+    pickup,
+    destination
+  });
+
+  useEffect(() => {
+    setDemoMode(false);
+  }, [bookingId]);
 
   const routeTarget = booking?.status === 'IN_PROGRESS' ? destination : pickup;
   const routeOrigin = booking?.status === 'IN_PROGRESS' ? pickup : ambulance;
@@ -321,24 +334,90 @@ const BookingDetailsPage = () => {
             )}
 
             <div className="mt-5">
+              {canWatchSimulation && !demoMode && (
+                <button
+                  type="button"
+                  onClick={() => setDemoMode(true)}
+                  className="mb-4 inline-flex items-center rounded-lg bg-[#171717] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#333]"
+                >
+                  Watch ride simulation
+                </button>
+              )}
+              {demoMode && (
+                <div className="mb-4 rounded-xl border border-orange-200 bg-[#FFF1E8] p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <span className="inline-flex rounded-full bg-[#C91F1F] px-2.5 py-1 text-[10px] font-bold tracking-wide text-white">DEMO SIMULATION</span>
+                      <p className="mt-2 text-sm font-bold text-[#171717]">
+                        {demo.state === 'loading' ? 'Loading road routes…' : demo.stage === 'toPickup' ? 'Ambulance is coming to pickup' : demo.stage === 'arrived' ? 'Your Ambulance Has Arrived!' : demo.stage === 'toHospital' ? 'Ride in progress to the hospital' : 'Ride Completed Successfully!'}
+                      </p>
+                      <p className="mt-1 text-xs text-[#525252]">This is a visual demonstration, not a replay of the actual trip.</p>
+                    </div>
+                    <button type="button" onClick={() => setDemoMode(false)} className="rounded-lg border border-orange-300 bg-white px-3 py-2 text-xs font-bold text-[#B91C1C]">Exit simulation</button>
+                  </div>
+                  {demo.state === 'error' ? (
+                    <div className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-[#B91C1C]">
+                      <p>{demo.error}</p>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <button type="button" onClick={demo.retry} className="rounded-lg bg-[#DC2626] px-3 py-2 text-xs font-bold text-white">Retry</button>
+                        <button type="button" onClick={() => setDemoMode(false)} className="rounded-lg border border-red-300 px-3 py-2 text-xs font-bold text-[#B91C1C]">Exit</button>
+                      </div>
+                    </div>
+                  ) : demo.state !== 'loading' && (
+                    <>
+                      <div className="mt-4 h-2 overflow-hidden rounded-full bg-white" aria-label={`Simulation progress ${Math.round(demo.progress)} percent`}><div className="h-full rounded-full bg-[#C91F1F] transition-[width] duration-100" style={{ width: `${demo.progress}%` }} /></div>
+                      <div className="mt-3 grid gap-2 text-xs text-[#525252] sm:grid-cols-3">
+                        <span>Status: <b className="text-[#171717]">{demo.paused ? 'Paused' : demo.stage === 'completed' ? 'Completed' : 'Running'}</b></span>
+                        <span>Remaining: <b className="text-[#171717]">{demo.remainingDistance == null ? 'Loading…' : `${demo.remainingDistance.toFixed(2)} km`}</b></span>
+                        <span>Estimated arrival: <b className="text-[#171717]">{demo.stage === 'completed' ? 'Arrived' : `${demo.etaSeconds}s`}</b></span>
+                      </div>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {demo.paused ? <button type="button" onClick={demo.resume} className="rounded-lg bg-[#16A34A] px-3 py-2 text-xs font-bold text-white">Resume</button> : <button type="button" onClick={demo.pause} disabled={demo.state === 'completed'} className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-xs font-bold text-[#171717] disabled:opacity-50">Pause</button>}
+                        <button type="button" onClick={demo.restart} className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-xs font-bold text-[#171717]">Restart</button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
               <LiveTrackingMap
                 pickup={pickup}
                 pickupDescription={booking.pickup?.description}
-                ambulance={simulatedPosition || ambulance}
+                ambulance={demoMode ? null : simulatedPosition || ambulance}
                 ambulanceTitle="Assigned ambulance"
-                ambulanceSubtitle={simulatedPosition ? 'Academic route simulation' : `${booking.requestedCategory} unit`}
+                ambulanceSubtitle={demoMode ? 'Demo route simulation' : simulatedPosition ? 'Academic route simulation' : `${booking.requestedCategory} unit`}
                 destination={destination}
                 destinationName={hospital?.name}
                 destinationAddress={hospital?.address}
-                accuracy={location?.accuracy}
-                heading={location?.heading}
-                speed={location?.speed}
-                updatedAt={location?.recordedAt}
-                isStale={isStale}
-                roadRoute={roadRoute}
+                accuracy={demoMode ? null : location?.accuracy}
+                heading={demoMode ? null : location?.heading}
+                speed={demoMode ? null : location?.speed}
+                updatedAt={demoMode ? null : location?.recordedAt}
+                isStale={demoMode ? false : isStale}
+                roadRoute={demoMode ? null : roadRoute}
+                demoMode={demoMode}
+                demoAmbulance={demo.position}
+                demoHeading={demo.heading}
+                demoRoutes={demo.routes}
+                followDemo={demoMode}
               />
-              {simulatedPosition && <p className="mt-2 rounded-lg bg-orange-50 p-2 text-xs text-orange-800">Simulated movement follows the available road route for demonstration. Real Driver GPS remains separate.</p>}
+              {simulatedPosition && !demoMode && <p className="mt-2 rounded-lg bg-orange-50 p-2 text-xs text-orange-800">Simulated movement follows the available road route for demonstration. Real Driver GPS remains separate.</p>}
             </div>
+
+            {demoMode && demo.stage === 'completed' && (
+              <section className="mt-5 rounded-xl border border-green-200 bg-green-50 p-4">
+                <h3 className="font-bold text-[#171717]">Ride Completed Successfully!</h3>
+                <p className="mt-1 text-xs text-[#525252]">Booking values — the demo route distance is separate.</p>
+                <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+                  <div><dt className="text-[#525252]">Booking reference</dt><dd className="font-bold text-[#171717]">{booking.bookingReference}</dd></div>
+                  <div><dt className="text-[#525252]">Driver</dt><dd className="font-bold text-[#171717]">{booking.driverDetails?.displayName || 'Unavailable'}</dd></div>
+                  <div><dt className="text-[#525252]">Ambulance</dt><dd className="font-bold text-[#171717]">{booking.ambulanceDetails?.registrationNumber || 'Unavailable'}</dd></div>
+                  <div><dt className="text-[#525252]">Hospital</dt><dd className="font-bold text-[#171717]">{hospital?.name || booking.destinationHospitalId}</dd></div>
+                  <div><dt className="text-[#525252]">Booking distance</dt><dd className="font-bold text-[#171717]">{booking.actualDistance ?? booking.estimatedDistance ?? 'Unavailable'} km</dd></div>
+                  <div><dt className="text-[#525252]">Booking rate</dt><dd className="font-bold text-[#171717]">₹{booking.pricePerKm ?? 30}/km</dd></div>
+                  <div className="sm:col-span-2"><dt className="text-[#525252]">Booking fare</dt><dd className="text-lg font-bold text-[#B91C1C]">₹{booking.finalFare ?? booking.estimatedFare ?? 'Unavailable'}</dd></div>
+                </dl>
+              </section>
+            )}
 
             <dl className="mt-6 grid gap-4 text-sm sm:grid-cols-2">
               <div>
