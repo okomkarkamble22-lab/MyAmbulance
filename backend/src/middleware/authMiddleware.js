@@ -4,13 +4,16 @@ import environment from '../config/environment.js';
 import ApiError from '../utils/ApiError.js';
 
 export const getToken = (request) => {
+  // Prefer the explicit per-tab bearer session when present. This allows two
+  // browser tabs to remain logged in as different roles without one shared
+  // cookie replacing the other tab's session.
+  if (request.headers.authorization?.startsWith('Bearer ')) return request.headers.authorization.slice(7);
   const cookieHeader = request.headers.cookie || '';
   const cookies = Object.fromEntries(cookieHeader.split(';').filter(Boolean).map((part) => {
     const index = part.indexOf('=');
     return [part.slice(0, index).trim(), decodeURIComponent(part.slice(index + 1).trim())];
   }));
   if (cookies[environment.cookieName]) return cookies[environment.cookieName];
-  if (request.headers.authorization?.startsWith('Bearer ')) return request.headers.authorization.slice(7);
   return null;
 };
 

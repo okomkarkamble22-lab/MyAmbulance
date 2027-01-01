@@ -10,6 +10,15 @@ const api = axios.create({
   paramsSerializer: { indexes: null }
 });
 
+api.interceptors.request.use((config) => {
+  const token = window.sessionStorage.getItem('myambulance_session_token');
+  if (token) {
+    config.headers = config.headers || {};
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
 api.interceptors.response.use(
   (response) => response,
   (error) => {

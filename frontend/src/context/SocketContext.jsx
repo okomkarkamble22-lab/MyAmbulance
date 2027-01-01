@@ -1,6 +1,6 @@
 // Makes the shared authenticated Socket.IO client available across the app.
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import socket, { connectSocket, disconnectSocket } from '../services/socket.js';
+import socket, { connectSocket, disconnectSocket, setSocketAuthToken } from '../services/socket.js';
 import { useAuth } from './AuthContext.jsx';
 
 const SocketContext = createContext({
@@ -19,11 +19,14 @@ export const SocketProvider = ({ children }) => {
 
   useEffect(() => {
     if (!user) {
+      setSocketAuthToken(null);
       disconnectSocket();
       setStatus('disconnected');
       setError('');
       return undefined;
     }
+
+    setSocketAuthToken(window.sessionStorage.getItem('myambulance_session_token'));
 
     const onConnect = () => {
       setStatus('connected');

@@ -44,7 +44,7 @@ export const registerHospital = async (request, response) => {
 export const login = async (request, response) => {
   const result = await authService.login(request.body);
   setAuthCookie(response, result.token);
-  return response.json(new ApiResponse({ user: result.user }, 'Login successful'));
+  return response.json(new ApiResponse({ user: result.user, token: result.token }, 'Login successful'));
 };
 
 export const logout = async (request, response) => {

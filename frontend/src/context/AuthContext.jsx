@@ -1,5 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import authApi from '../services/auth.js';
+import { setSocketAuthToken } from '../services/socket.js';
+
+const SESSION_TOKEN_KEY = 'myambulance_session_token';
 
 const AuthContext = createContext(null);
 
@@ -29,6 +32,8 @@ export const AuthProvider = ({ children }) => {
     login: async (payload) => {
       const response = await authApi.login(payload);
       const nextUser = response.data.data.user;
+      sessionStorage.setItem(SESSION_TOKEN_KEY, response.data.data.token);
+      setSocketAuthToken(response.data.data.token);
       setUser(nextUser);
       return nextUser;
     },
@@ -36,10 +41,14 @@ export const AuthProvider = ({ children }) => {
       const response = await authApi.register(payload);
       // Registration does not issue an auth cookie until the address is verified.
       setUser(null);
+      sessionStorage.removeItem(SESSION_TOKEN_KEY);
+      setSocketAuthToken(null);
       return response.data.data;
     },
     logout: async () => {
       try { await authApi.logout(); } finally { setUser(null); }
+      sessionStorage.removeItem(SESSION_TOKEN_KEY);
+      setSocketAuthToken(null);
     },
     refreshUser,
     updateProfile: async (payload) => {
