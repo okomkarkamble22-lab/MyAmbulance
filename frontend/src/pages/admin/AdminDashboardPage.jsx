@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Activity, Ambulance, Building2, Users } from 'lucide-react';
+import { Activity, Ambulance, Building2, Search, Users } from 'lucide-react';
 import DashboardShell from '../../components/dashboard/DashboardShell.jsx';
 import AdminLiveMonitor from '../../components/dashboard/AdminLiveMonitor.jsx';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
@@ -21,6 +21,8 @@ const AdminDashboardPage = () => {
   const [users, setUsers] = useState([]);
   const [ambulances, setAmbulances] = useState([]);
   const [bookingFilter, setBookingFilter] = useState('ALL');
+  const [userQuery, setUserQuery] = useState('');
+  const [driverFilter, setDriverFilter] = useState('ALL');
   const [state, setState] = useState('loading');
   const [error, setError] = useState('');
 
@@ -94,6 +96,8 @@ const AdminDashboardPage = () => {
       default: return true;
     }
   });
+  const visibleUsers = users.filter((user) => `${user.name} ${user.email} ${user.phone || ''}`.toLowerCase().includes(userQuery.toLowerCase()));
+  const visibleDrivers = drivers.filter((driver) => driverFilter === 'ALL' || (driverFilter === 'PENDING' ? (driver.registrationStatus === 'PENDING' || driver.licenceVerificationStatus === 'PENDING') : driverFilter === 'APPROVED' ? driver.registrationStatus === 'APPROVED' : ['REJECTED', 'SUSPENDED'].includes(driver.registrationStatus || driver.employmentStatus)));
 
   const changeHospitalApproval = async (hospitalId, approvalStatus) => {
     try {
@@ -163,6 +167,7 @@ const AdminDashboardPage = () => {
           </div>
         </div>
       )}
+      {overview && <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><Metric label="Total bookings" value={overview.bookings}/><Metric label="Pending bookings" value={overview.pendingBookings}/><Metric label="Completed bookings" value={overview.completedBookings}/><Metric label="Cancelled bookings" value={overview.cancelledBookings}/><Metric label="Online drivers" value={overview.onlineDrivers}/><Metric label="Pending driver checks" value={overview.pendingDriverVerifications}/><Metric label="Pending hospitals" value={overview.pendingHospitalApprovals}/><Metric label="Available ambulances" value={ambulances.filter((item) => item.availabilityStatus === 'AVAILABLE').length}/></div>}
 
       <AdminLiveMonitor />
 
@@ -216,10 +221,10 @@ const AdminDashboardPage = () => {
           </section>
 
           <section className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
-            <h2 className="text-lg font-bold text-[#171717]">Drivers</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold text-[#171717]">Drivers</h2><select value={driverFilter} onChange={(event) => setDriverFilter(event.target.value)} className="rounded-lg border border-neutral-300 px-2 py-1.5 text-xs"><option value="ALL">All drivers</option><option value="PENDING">Pending verification</option><option value="APPROVED">Approved</option><option value="REJECTED">Suspended / rejected</option></select></div>
             <div className="mt-4 grid gap-3">
-              {!drivers.length && <p className="text-sm text-[#525252]">No drivers registered.</p>}
-              {drivers.map((driver) => (
+              {!visibleDrivers.length && <p className="text-sm text-[#525252]">No drivers match this filter.</p>}
+              {visibleDrivers.map((driver) => (
                 <div key={driver.id} className="rounded-xl border border-neutral-200 p-3 text-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
@@ -262,9 +267,9 @@ const AdminDashboardPage = () => {
       {state === 'ready' && (
         <div className="mt-6 grid gap-6 lg:grid-cols-2">
           <section className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
-            <h2 className="text-lg font-bold text-[#171717]">Users</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold text-[#171717]">Users</h2><label className="flex items-center gap-2 rounded-lg border border-neutral-300 px-2 py-1.5 text-xs"><Search size={14}/><input value={userQuery} onChange={(event) => setUserQuery(event.target.value)} placeholder="Search users" className="w-32 outline-none sm:w-48"/></label></div>
             <div className="mt-4 grid gap-2">
-              {users.map((user) => (
+              {visibleUsers.map((user) => (
                 <div key={user.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-neutral-200 p-3 text-sm">
                   <div><p className="font-bold">{user.name}</p><p className="text-xs text-[#525252]">{user.role} · {user.email}</p></div>
                   <button type="button" disabled={user.role === 'ADMIN'} onClick={() => void changeUserStatus(user.id, { isActive: !user.isActive })} className="rounded-lg bg-[#171717] px-2.5 py-1.5 text-xs font-bold text-white disabled:opacity-40">{user.isActive ? 'Deactivate' : 'Activate'}</button>
@@ -342,3 +347,5 @@ const AdminDashboardPage = () => {
 };
 
 export default AdminDashboardPage;
+
+const Metric = ({ label, value }) => <div className="rounded-xl border border-neutral-200 bg-white p-4"><p className="text-xs font-semibold text-[#525252]">{label}</p><p className="mt-2 text-2xl font-bold text-[#171717]">{value ?? 0}</p></div>;

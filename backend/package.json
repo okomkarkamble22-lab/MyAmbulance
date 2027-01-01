@@ -10,6 +10,7 @@
     "dev": "nodemon src/server.js",
     "seed:hospitals": "node src/scripts/seedPuneHospitals.js",
     "seed:test-accounts": "node src/scripts/seedTestAccounts.js",
+    "create:admin": "node src/scripts/createAdminAccount.js",
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand"
   },
   "dependencies": {

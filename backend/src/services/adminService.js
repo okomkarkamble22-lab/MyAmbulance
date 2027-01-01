@@ -7,12 +7,16 @@ import driverService from './driverService.js';
 import ApiError from '../utils/ApiError.js';
 
 export const getOverview = async () => {
-  const [users, drivers, hospitals, ambulances, bookings, activeBookings, completedBookings, cancelledBookings] = await Promise.all([
+  const [users, drivers, hospitals, ambulances, bookings, activeBookings, pendingBookings, completedBookings, cancelledBookings, onlineDrivers, pendingDriverVerifications, pendingHospitalApprovals] = await Promise.all([
     User.countDocuments(), Driver.countDocuments(), Hospital.countDocuments(), Ambulance.countDocuments(), Booking.countDocuments(),
     Booking.countDocuments({ status: { $in: ['PENDING', 'ACCEPTED', 'ARRIVED', 'IN_PROGRESS'] } }),
+    Booking.countDocuments({ status: 'PENDING' }),
     Booking.countDocuments({ status: 'COMPLETED' }), Booking.countDocuments({ status: 'CANCELLED' })
+    ,Ambulance.countDocuments({ availabilityStatus: 'AVAILABLE', assignedDriver: { $exists: true, $ne: null } })
+    ,Driver.countDocuments({ $or: [{ registrationStatus: 'PENDING' }, { registrationStatus: { $exists: false }, licenceVerificationStatus: 'PENDING' }] })
+    ,Hospital.countDocuments({ approvalStatus: 'PENDING' })
   ]);
-  return { users, drivers, hospitals, ambulances, bookings, activeBookings, completedBookings, cancelledBookings };
+  return { users, drivers, hospitals, ambulances, bookings, activeBookings, pendingBookings, completedBookings, cancelledBookings, onlineDrivers, pendingDriverVerifications, pendingHospitalApprovals };
 };
 
 export const listUsers = async ({ page = 1, limit = 50 } = {}) => {
