@@ -5,6 +5,9 @@ import Hospital from '../models/Hospital.js';
 import Driver from '../models/Driver.js';
 import User, { USER_ROLES } from '../models/User.js';
 import ApiError from '../utils/ApiError.js';
+import Location from '../models/Location.js';
+import environment from '../config/environment.js';
+import { isDriverOnline } from '../sockets/driverPresence.js';
 import calculateDistance from '../utils/calculateDistance.js';
 import { fetchRoadRoute } from './routeService.js';
 import {
@@ -46,10 +49,61 @@ const assertDriverEligible = async (driverId, session) => {
   if (!driverUser?.isActive || !driverUser.isVerified) throw new ApiError(409, 'Assigned Driver account is unavailable');
   return driver._id;
 };
+const assertDriverDispatchEligible = async (driverId, ambulance, session) => {
+  if (!isDriverOnline(driverId.toString())) {
+    throw new ApiError(409, 'Assigned Driver is currently offline');
+  }
+
+  const driverQuery = Driver.findById(driverId)
+    .select('+assignedAmbulance');
+  driverQuery.session(session);
+
+  const driver = await driverQuery;
+
+  if (!driver?.assignedAmbulance
+    || !sameId(driver.assignedAmbulance, ambulance._id)) {
+    throw new ApiError(409, 'Assigned Driver is not assigned to this Ambulance');
+  }
+
+  const activeBookingQuery = Booking.exists({
+    status: { $in: ACTIVE_BOOKING_STATUSES },
+    $or: [
+      { driver: driverId },
+      { ambulance: ambulance._id }
+    ]
+  });
+  activeBookingQuery.session(session);
+
+  if (await activeBookingQuery) {
+    throw new ApiError(409, 'Assigned Driver or Ambulance already has an active booking');
+  }
+
+  const locationQuery = Location.findOne({ ambulance: ambulance._id })
+    .sort({ recordedAt: -1, _id: -1 })
+    .select('location recordedAt');
+
+  locationQuery.session(session);
+
+  const latestLocation = await locationQuery;
+
+  if (!latestLocation?.recordedAt) {
+    throw new ApiError(409, 'Assigned Driver has not shared a GPS location');
+  }
+
+  const locationAgeMs = Date.now() - new Date(latestLocation.recordedAt).getTime();
+
+  if (!Number.isFinite(locationAgeMs)
+    || locationAgeMs < 0
+    || locationAgeMs > environment.locationStaleAfterMs) {
+    throw new ApiError(409, 'Assigned Driver GPS location is stale');
+  }
+};
 
 const makeIdempotencyFingerprint = (input) => JSON.stringify({
   ambulanceId: input.ambulanceId.toString(),
-  destinationHospitalId: input.destinationHospitalId.toString(),
+  destinationHospitalId: input.destinationHospitalId
+    ? input.destinationHospitalId.toString()
+    : null,
   pickup: { description: input.pickup.description.trim(), latitude: Number(input.pickup.latitude), longitude: Number(input.pickup.longitude) },
   requestedCategory: input.requestedCategory,
   requiredFacilities: [...(input.requiredFacilities || [])].sort()
@@ -125,11 +179,16 @@ export const createBooking = async (user, input, idempotencyKey) => {
       if (!operatorHospital?.isActive || operatorHospital.approvalStatus !== HOSPITAL_APPROVAL_STATUS.APPROVED) {
         throw new ApiError(409, 'Ambulance operator Hospital is not active and approved');
       }
-      const destinationQuery = Hospital.findById(input.destinationHospitalId);
-      destinationQuery.session(session);
-      const destination = await destinationQuery;
-      if (!destination?.isActive || destination.approvalStatus !== HOSPITAL_APPROVAL_STATUS.APPROVED) {
-        throw new ApiError(409, 'Destination Hospital is not active and approved');
+                  let destination = null;
+
+      if (input.destinationHospitalId) {
+        const destinationQuery = Hospital.findById(input.destinationHospitalId);
+        destinationQuery.session(session);
+        destination = await destinationQuery;
+
+        if (!destination?.isActive || destination.approvalStatus !== HOSPITAL_APPROVAL_STATUS.APPROVED) {
+          throw new ApiError(409, 'Destination Hospital is not active and approved');
+        }
       }
       const hasDestinationCoordinates = Number.isFinite(destination.latitude) && Number.isFinite(destination.longitude);
       if (hasDestinationCoordinates) {
@@ -142,7 +201,7 @@ export const createBooking = async (user, input, idempotencyKey) => {
         estimatedFare = Number((route.distanceKm * 30).toFixed(2));
       }
       const driverId = await assertDriverEligible(ambulance.assignedDriver, session);
-
+      await assertDriverDispatchEligible(driverId, ambulance, session);
       const reserved = await Ambulance.findOneAndUpdate({
         _id: ambulance._id,
         isActive: true,
@@ -155,7 +214,7 @@ export const createBooking = async (user, input, idempotencyKey) => {
         user: user._id,
         ambulance: ambulance._id,
         driver: driverId,
-        destinationHospital: destination._id,
+        destinationHospital: destination?._id || undefined,
         pickup: {
           description: input.pickup.description,
           location: { type: 'Point', coordinates: [Number(input.pickup.longitude), Number(input.pickup.latitude)] }

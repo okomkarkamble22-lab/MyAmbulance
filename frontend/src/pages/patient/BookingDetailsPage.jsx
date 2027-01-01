@@ -80,7 +80,9 @@ const BookingDetailsPage = () => {
       ...(event.dispatch ? { dispatch: event.dispatch } : {}),
       ...(event.driverDetails ? { driverDetails: event.driverDetails } : {}),
       ...(event.ambulanceDetails ? { ambulanceDetails: event.ambulanceDetails } : {}),
-      ...(event.destinationHospitalDetails ? { destinationHospitalDetails: event.destinationHospitalDetails } : {}),
+      ...(Object.prototype.hasOwnProperty.call(event, 'destinationHospitalDetails')
+        ? { destinationHospitalDetails: event.destinationHospitalDetails }
+        : {}),
       ...(event.simulation ? { simulation: event.simulation } : {}),
       ...(['estimatedDistance', 'actualDistance', 'pricePerKm', 'estimatedFare', 'finalFare', 'fareCalculatedAt'].reduce((next, key) => (event[key] != null ? { ...next, [key]: event[key] } : next), {}))
     } : current));
@@ -246,7 +248,9 @@ const BookingDetailsPage = () => {
       case 'ARRIVED':
         return 'Ambulance has arrived at pickup';
       case 'IN_PROGRESS':
-        return 'Trip in progress to destination hospital';
+  return booking.destinationHospitalId
+    ? 'Trip in progress to destination hospital'
+    : 'Trip in progress';
       case 'COMPLETED':
         return 'Trip completed';
       case 'REJECTED':
@@ -425,11 +429,15 @@ const BookingDetailsPage = () => {
             <dl className="mt-6 grid gap-4 text-sm sm:grid-cols-2">
               <div>
                 <dt className="text-[#525252]">Pickup</dt>
-                <dd className="mt-1 font-semibold text-[#171717]">{booking.pickup?.description}</dd>
+                 <dd className="mt-1 font-semibold text-[#171717]">
+                  {hospital?.name || (booking.destinationHospitalId ? 'Hospital details unavailable' : 'Not specified')}
+                </dd>
               </div>
               <div>
                 <dt className="text-[#525252]">Destination</dt>
-                <dd className="mt-1 font-semibold text-[#171717]">{hospital?.name || booking.destinationHospitalId}</dd>
+                <dd className="mt-1 font-semibold text-[#171717]">
+  {hospital?.name || (booking.destinationHospitalId ? 'Hospital details unavailable' : 'Not specified')}
+</dd>
               </div>
               <div>
                 <dt className="text-[#525252]">Requested type</dt>

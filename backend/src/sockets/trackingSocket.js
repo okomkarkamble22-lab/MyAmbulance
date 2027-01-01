@@ -144,10 +144,12 @@ export const registerTrackingHandlers = (io, socket) => {
       const { bookingId, ambulanceId } = input;
       const latitude = Number(input.latitude);
       const longitude = Number(input.longitude);
-      if (!bookingId || !isValidObjectId(bookingId) || !ambulanceId || !isValidObjectId(ambulanceId)
+      const hasBookingId = bookingId !== undefined && bookingId !== null && bookingId !== '';
+      if ((hasBookingId && (typeof bookingId !== 'string' || !isValidObjectId(bookingId)))
+        || !ambulanceId || !isValidObjectId(ambulanceId)
         || !Number.isFinite(latitude) || latitude < -90 || latitude > 90
         || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
-        throw new ApiError(400, 'Valid booking, ambulance and coordinates are required');
+        throw new ApiError(400, 'Valid ambulance and coordinates are required; booking ID is optional');
       }
 
       const accuracy = parseOptionalNumber(input.accuracy, { min: 0, max: 10000, label: 'Accuracy' });
@@ -162,16 +164,18 @@ export const registerTrackingHandlers = (io, socket) => {
       if (!driver.assignedAmbulance || driver.assignedAmbulance.toString() !== ambulanceId) {
         throw new ApiError(403, 'You may only report the location of your assigned Ambulance');
       }
-
-      const booking = await Booking.findById(bookingId);
-      if (!booking || booking.driver?.toString() !== driver._id.toString()) {
-        throw new ApiError(403, 'You are not assigned to this booking');
-      }
-      if (booking.ambulance?.toString() !== ambulanceId) {
-        throw new ApiError(403, 'Booking does not use your assigned Ambulance');
-      }
-      if (!LOCATION_REPORTING_STATUSES.includes(booking.status)) {
-        throw new ApiError(409, 'Location can only be reported for an accepted, arrived, or in-progress trip');
+     let booking = null;
+      if (hasBookingId) {
+        booking = await Booking.findById(bookingId);
+        if (!booking || booking.driver?.toString() !== driver._id.toString()) {
+          throw new ApiError(403, 'You are not assigned to this booking');
+        }
+        if (booking.ambulance?.toString() !== ambulanceId) {
+          throw new ApiError(403, 'Booking does not use your assigned Ambulance');
+        }
+        if (!LOCATION_REPORTING_STATUSES.includes(booking.status)) {
+          throw new ApiError(409, 'Location can only be reported for an accepted, arrived, or in-progress trip');
+        }
       }
 
       // Atomic rate-limit reservation before awaiting persistence so concurrent emits cannot bypass throttling.
@@ -184,9 +188,8 @@ export const registerTrackingHandlers = (io, socket) => {
       }
       driverLastLocationAt.set(rateKey, now);
       reservedAt = previous;
-
       const sanitizedInput = {
-        bookingId,
+        ...(hasBookingId ? { bookingId } : {}),
         ambulanceId,
         latitude,
         longitude,
@@ -197,9 +200,9 @@ export const registerTrackingHandlers = (io, socket) => {
       const result = await trackingService.recordLocation(socket.user, sanitizedInput);
       const location = {
         ...result.location,
-        bookingId: booking._id.toString()
+        ...(booking ? { bookingId: booking._id.toString() } : {})
       };
-      emitLocationEvent(location);
+      if (booking) emitLocationEvent(location);
       reply(ack, null, { location });
     } catch (error) {
       // Restore previous timestamp only if this call reserved it and failed for a non-rate-limit reason.
