@@ -69,8 +69,8 @@ const loadExistingIdempotent = async (userId, key, fingerprint) => {
 export const createBooking = async (user, input, idempotencyKey) => {
   if (user?.role !== USER_ROLES.PATIENT) throw new ApiError(403, 'Only PATIENT-role Users may create bookings');
   const account = await User.findById(user._id).select('isActive isVerified role');
-  if (!account?.isActive || !account.isVerified || account.role !== USER_ROLES.PATIENT) {
-    throw new ApiError(403, 'An active, verified PATIENT User account is required to book');
+  if (!account?.isActive || account.role !== USER_ROLES.PATIENT) {
+    throw new ApiError(403, 'An active PATIENT User account is required to book');
   }
   const fingerprint = makeIdempotencyFingerprint(input);
   if (idempotencyKey) {
@@ -90,8 +90,8 @@ export const createBooking = async (user, input, idempotencyKey) => {
       const currentUserQuery = User.findById(user._id).select('isActive isVerified role');
       currentUserQuery.session(session);
       const currentUser = await currentUserQuery;
-      if (!currentUser?.isActive || !currentUser.isVerified || currentUser.role !== USER_ROLES.PATIENT) {
-        throw new ApiError(403, 'An active, verified PATIENT User account is required to book');
+      if (!currentUser?.isActive || currentUser.role !== USER_ROLES.PATIENT) {
+        throw new ApiError(403, 'An active PATIENT User account is required to book');
       }
       if (idempotencyKey) {
         const existing = await Booking.findOne({ user: user._id, idempotencyKey }).select('+idempotencyKey').session(session);
