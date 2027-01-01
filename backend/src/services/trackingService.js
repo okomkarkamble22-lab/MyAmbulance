@@ -5,15 +5,8 @@ import Ambulance from '../models/Ambulance.js';
 import Hospital from '../models/Hospital.js';
 import environment from '../config/environment.js';
 import ApiError from '../utils/ApiError.js';
-import {
-  ACTIVE_BOOKING_STATUSES,
-  AMBULANCE_AVAILABILITY_STATUS,
-  AMBULANCE_OPERATIONAL_STATUS,
-  DRIVER_EMPLOYMENT_STATUS,
-  DRIVER_LICENCE_STATUS,
-  HOSPITAL_APPROVAL_STATUS,
-  LOCATION_REPORTING_STATUSES
-} from '../utils/constants.js';
+import { DRIVER_EMPLOYMENT_STATUS, DRIVER_LICENCE_STATUS, LOCATION_REPORTING_STATUSES } from '../utils/constants.js';
+
 export const getLocationStaleAfterMs = () => environment.locationStaleAfterMs;
 
 const getAccessibleBooking = async (bookingId, user) => {
@@ -67,40 +60,6 @@ export const recordLocation = async (user, input) => {
     }
     if (!LOCATION_REPORTING_STATUSES.includes(booking.status)) {
       throw new ApiError(409, 'Location can only be reported for an accepted, arrived, or in-progress trip');
-    }
-  } else {
-    const ambulance = await Ambulance.findOne({
-      _id: driver.assignedAmbulance,
-      assignedDriver: driver._id,
-      isActive: true,
-      operationalStatus: AMBULANCE_OPERATIONAL_STATUS.READY,
-      availabilityStatus: AMBULANCE_AVAILABILITY_STATUS.AVAILABLE
-    }).select('hospital');
-
-    if (!ambulance) {
-      throw new ApiError(409, 'Your assigned Ambulance must be active, ready, and available to share pre-dispatch location');
-    }
-
-    const approvedHospital = await Hospital.exists({
-      _id: ambulance.hospital,
-      isActive: true,
-      approvalStatus: HOSPITAL_APPROVAL_STATUS.APPROVED
-    });
-
-    if (!approvedHospital) {
-      throw new ApiError(409, 'Your Ambulance operator hospital must be active and approved');
-    }
-
-    const activeBooking = await Booking.exists({
-      $or: [
-        { driver: driver._id },
-        { ambulance: ambulance._id }
-      ],
-      status: { $in: ACTIVE_BOOKING_STATUSES }
-    });
-
-    if (activeBooking) {
-      throw new ApiError(409, 'Pre-dispatch location sharing is unavailable while you have an active booking');
     }
   }
   const serverTimestamp = new Date();

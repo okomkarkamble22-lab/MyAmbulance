@@ -51,34 +51,6 @@ const ambulanceSchema = new mongoose.Schema({
     }
   },
   category: { type: String, enum: AMBULANCE_CATEGORY_VALUES, required: true },
-  vehicleModel: {
-    type: String,
-    trim: true,
-    maxlength: 100
-  },
-  manufacturer: {
-    type: String,
-    trim: true,
-    maxlength: 100
-  },
-  manufacturingYear: {
-    type: Number,
-    min: 1900,
-    validate: {
-      validator: (year) =>
-        Number.isInteger(year) &&
-        year <= new Date().getFullYear(),
-      message: 'Manufacturing year must be an integer and cannot be in the future'
-    }
-  },
-  seatingCapacity: {
-    type: Number,
-    min: 1,
-    validate: {
-      validator: Number.isInteger,
-      message: 'Seating capacity must be an integer'
-    }
-  },
   facilities: {
     type: [{ type: String, enum: AMBULANCE_FACILITIES }],
     default: [],

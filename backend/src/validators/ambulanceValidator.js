@@ -14,14 +14,7 @@ export const ambulanceCreateValidator = [
   body('registrationNumber').isString().trim().matches(/^[A-Za-z0-9 -]{3,32}$/),
   body('hospitalId').isMongoId(),
   body('assignedDriver').optional({ nullable: true }).isMongoId(),
- body('category').isIn(AMBULANCE_CATEGORIES),
-optionalString('vehicleModel', 100),
-optionalString('manufacturer', 100),
-body('manufacturingYear').optional().isInt({
-  min: 1900,
-  max: new Date().getFullYear()
-}).toInt(),
-body('seatingCapacity').optional().isInt({ min: 1 }).toInt(),
+  body('category').isIn(AMBULANCE_CATEGORIES),
   body('facilities').optional().isArray({ max: AMBULANCE_FACILITIES.length }),
   facilityValues('facilities'),
   body('description').optional().isString().trim().isLength({ max: 1000 })
@@ -30,8 +23,6 @@ export const ambulanceCreateExact = checkExact(ambulanceCreateValidator, { locat
 
 export const ambulanceListValidator = [
   query('category').optional().isIn(AMBULANCE_CATEGORIES),
-query('registrationNumber').optional().isString().trim()
-  .matches(/^[A-Za-z0-9 -]{1,32}$/),
   query('facility').optional().custom((value) => {
     const values = Array.isArray(value) ? value : [value];
     return values.every((facility) => AMBULANCE_FACILITIES.includes(facility));
@@ -95,13 +86,6 @@ export const ambulanceUpdateValidator = [
   body('hospitalId').optional().isMongoId(),
   body('assignedDriver').optional({ nullable: true }).isMongoId(),
   body('category').optional().isIn(AMBULANCE_CATEGORIES),
-optionalString('vehicleModel', 100),
-optionalString('manufacturer', 100),
-body('manufacturingYear').optional().isInt({
-  min: 1900,
-  max: new Date().getFullYear()
-}).toInt(),
-body('seatingCapacity').optional().isInt({ min: 1 }).toInt(),
   facilities('facilities'),
   facilityValues('facilities'),
   optionalString('description', 1000)

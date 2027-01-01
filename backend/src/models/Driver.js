@@ -56,21 +56,11 @@ const driverSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Ambulance',
     validate: {
-validator: async function (ambulanceId) {
-  if (!ambulanceId) return true;
-
-  const { default: Ambulance } = await import('./Ambulance.js');
-
-  const session = typeof this.getOptions === 'function'
-    ? this.getOptions().session
-    : this.$session?.();
-
-  const query = Ambulance.exists({ _id: ambulanceId });
-
-  if (session) query.session(session);
-
-  return Boolean(await query);
-},
+      validator: async (ambulanceId) => {
+        if (!ambulanceId) return true;
+        const { default: Ambulance } = await import('./Ambulance.js');
+        return Boolean(await Ambulance.exists({ _id: ambulanceId }));
+      },
       message: 'Assigned Ambulance does not exist'
     }
   },

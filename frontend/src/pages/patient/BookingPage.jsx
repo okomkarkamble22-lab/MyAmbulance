@@ -192,9 +192,9 @@ const BookingPage = () => {
     }
   };
 
-    const book = async () => {
-    if (!selected) {
-      const msg = 'Select an ambulance before confirming.';
+  const book = async () => {
+    if (!selected || !form.destinationHospitalId) {
+      const msg = 'Select an ambulance and an approved destination hospital before confirming.';
       setBookingError(msg);
       setError(msg);
       return;
@@ -210,11 +210,9 @@ const BookingPage = () => {
     setBookingError('');
     try {
       const key = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`;
-            const { data } = await createBooking({
+      const { data } = await createBooking({
         ambulanceId: selected.id,
-        ...(form.destinationHospitalId
-          ? { destinationHospitalId: form.destinationHospitalId }
-          : {}),
+        destinationHospitalId: form.destinationHospitalId,
         pickup: {
           description: form.pickupDescription.trim(),
           latitude: Number(form.latitude),
@@ -381,6 +379,7 @@ const BookingPage = () => {
             <label>
               <span className="text-sm font-bold text-[#171717]">Destination hospital</span>
               <select
+                required
                 value={form.destinationHospitalId}
                 onChange={(event) => setForm({ ...form, destinationHospitalId: event.target.value })}
                 className="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-3"
@@ -483,7 +482,7 @@ const BookingPage = () => {
                   <p className="font-bold text-[#171717]">Ready to request</p>
                   <p className="mt-1">
                     {selected.category} ambulance ({selected.hospital?.name || 'Approved operator'})
-                    {selectedHospital ? ` → ${selectedHospital.name}` : ' · destination not specified (optional)'}
+                    {selectedHospital ? ` → ${selectedHospital.name}` : ' · select a destination hospital'}
                   </p>
                 </div>
                 <button

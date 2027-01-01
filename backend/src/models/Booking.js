@@ -104,13 +104,12 @@ const bookingSchema = new mongoose.Schema({
       message: 'Booking Driver does not exist'
     }
   },
-      destinationHospital: {
+  destinationHospital: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Hospital',
-    required: false,
+    required: true,
     validate: {
-      validator: async (hospitalId) =>
-        !hospitalId || Boolean(await Hospital.exists({ _id: hospitalId })),
+      validator: async (hospitalId) => Boolean(await Hospital.exists({ _id: hospitalId })),
       message: 'Booking must reference an existing destination Hospital'
     }
   },

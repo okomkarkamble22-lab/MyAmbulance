@@ -102,18 +102,13 @@ export const enrichBookingResponse = async (bookingResponse) => {
       ? Driver.findById(bookingResponse.driverId).select('displayName experienceYears').lean().catch(() => null)
       : null,
     bookingResponse.ambulanceId
-      ? Ambulance.findById(bookingResponse.ambulanceId).select('registrationNumber category facilities hospital').lean().catch(() => null)
+      ? Ambulance.findById(bookingResponse.ambulanceId).select('registrationNumber category facilities').lean().catch(() => null)
       : null,
     bookingResponse.destinationHospitalId
       ? Hospital.findById(bookingResponse.destinationHospitalId).select('name address city latitude longitude').lean().catch(() => null)
       : null
   ]);
-  const operatorHospital = ambulance?.hospital
-    ? await Hospital.findById(ambulance.hospital)
-        .select('latitude longitude')
-        .lean()
-        .catch(() => null)
-    : null;
+
   let distanceKm = null;
   const coords = bookingResponse.pickup?.location?.coordinates;
   if (coords?.length === 2 && ambulance) {
@@ -125,7 +120,7 @@ export const enrichBookingResponse = async (bookingResponse) => {
       .catch(() => null);
     const ambPoint = latestLoc?.location?.coordinates?.length === 2
       ? { latitude: latestLoc.location.coordinates[1], longitude: latestLoc.location.coordinates[0] }
-      : operatorHospital;
+      : hospital;
     distanceKm = ambPoint ? calculateDistance(pickupPoint, ambPoint) : null;
   }
 
@@ -375,9 +370,8 @@ const advanceOfferAfterDecline = async ({ bookingId, action, expectedDriverId = 
         await releaseAmbulance(previousAmbulanceId, session);
       }
 
-const next = await findNextEligibleCandidate({
-  bookingId: booking._id,
-  requestedCategory: booking.requestedCategory,
+      const next = await findNextEligibleCandidate({
+        requestedCategory: booking.requestedCategory,
         requiredFacilities: booking.requiredFacilities || [],
         pickup: booking.pickup,
         excludedDriverIds,

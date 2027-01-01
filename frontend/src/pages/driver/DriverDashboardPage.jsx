@@ -195,14 +195,8 @@ const DriverDashboardPage = () => {
     isTabHidden,
     reportOnce
   } = useDriverLocationSharing({
-    activeBooking: active,
-    available: online && !pendingOffers.length,
-    ambulanceId: profile?.assignedAmbulance?.id || null,
-    ambulanceAvailable: Boolean(
-      profile?.assignedAmbulance?.isActive
-      && profile?.assignedAmbulance?.operationalStatus === 'READY'
-      && profile?.assignedAmbulance?.availabilityStatus === 'AVAILABLE'
-    )
+    activeBooking: active, available: online && !pendingOffers.length,
+    ambulanceId: profile?.assignedAmbulance?.id || null
   });
 
   const transition = async (bookingId, nextStatus) => {
@@ -375,7 +369,7 @@ const DriverDashboardPage = () => {
                       <div>
                         <dt className="text-xs text-[#525252]">Destination hospital</dt>
                         <dd className="mt-0.5 font-semibold text-[#171717]">
-                          {offer.destinationHospital?.name || 'Not specified'}
+                          {offer.destinationHospital?.name || 'Approved destination hospital'}
                         </dd>
                       </div>
                       <div>

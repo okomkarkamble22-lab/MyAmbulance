@@ -38,8 +38,4 @@ router.delete('/:ambulanceId', originProtection, authMiddleware, managers, ambul
 router.get('/:ambulanceId', optionalAuthMiddleware, ambulanceIdValidator, ambulanceIdExact, validateMiddleware, asyncHandler(ambulanceController.getAmbulance));
 router.patch('/:ambulanceId', originProtection, authMiddleware, managers, ambulanceIdValidator, ambulanceIdExact, ambulanceUpdateValidator, ambulanceUpdateExact, validateMiddleware, asyncHandler(ambulanceController.updateAmbulance));
 
-router.patch('/:ambulanceId/activate', originProtection, authMiddleware, managers, ambulanceIdValidator, ambulanceIdExact, ambulanceEmptyBodyExact, validateMiddleware, asyncHandler(ambulanceController.activateAmbulance));
-
-router.delete('/:ambulanceId/permanent', originProtection, authMiddleware, roleMiddleware(USER_ROLES.ADMIN), ambulanceIdValidator, ambulanceIdExact, ambulanceEmptyBodyExact, validateMiddleware, asyncHandler(ambulanceController.deleteAmbulance));
-
 export default router;
