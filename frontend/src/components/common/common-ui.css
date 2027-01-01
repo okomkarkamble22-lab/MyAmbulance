@@ -1,0 +1,41 @@
+:root {
+  --ui-red: #d8261c;
+  --ui-orange: #f26a21;
+  --ui-ink: #171717;
+  --ui-line: #e7e1dc;
+  --ui-soft: #fff4ef;
+}
+
+.ui-card {
+  border: 1px solid var(--ui-line);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 10px 30px rgba(23, 23, 23, .06);
+}
+
+.ui-button {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font: 600 13px/1.2 Poppins, sans-serif;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease, transform .15s ease;
+}
+
+.ui-button:hover { transform: translateY(-1px); }
+.ui-button-primary { background: var(--ui-red); color: #fff; }
+.ui-button-primary:hover { background: #b91f18; }
+.ui-button-secondary { background: var(--ui-orange); color: #fff; }
+.ui-button-outline { border-color: #ef9d94; background: #fff; color: var(--ui-red); }
+.ui-button-outline:hover { background: var(--ui-soft); border-color: var(--ui-red); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-button { transition: none; }
+  .ui-button:hover { transform: none; }
+}

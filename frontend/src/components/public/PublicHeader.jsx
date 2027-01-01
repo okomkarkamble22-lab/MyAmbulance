@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useState } from 'react';
 import brandLogo from '../../images/myambulance-logo.png';
 import './public-ui.css';
+import '../common/common-ui.css';
 
 export default function PublicHeader({ active = '' }) {
   const [open, setOpen] = useState(false);
@@ -10,7 +11,7 @@ export default function PublicHeader({ active = '' }) {
   return <header className="public-header">
     <div className="public-header-inner">
       <Link className="public-brand" to="/" onClick={close}><img src={brandLogo} alt="MyAmbulance" /></Link>
-      <a className="public-call mobile-call" href="tel:108"><Phone size={15} />Call 108</a>
+      <a className="public-call public-call-left" href="tel:108"><Phone size={15} />Call 108</a>
       <button className="public-menu" type="button" onClick={() => setOpen(value => !value)} aria-label={open ? 'Close navigation' : 'Open navigation'}>{open ? <X /> : <Menu />}</button>
       <nav className={`public-nav${open ? ' is-open' : ''}`}>
         <Link className={active === 'home' ? 'is-active' : ''} to="/" onClick={close}>Home</Link>
