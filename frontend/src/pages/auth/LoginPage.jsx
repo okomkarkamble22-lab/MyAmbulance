@@ -70,7 +70,10 @@ const LoginPage = ({ expectedRole = 'USER' }) => {
       window.localStorage.setItem('myambulance_remember', String(rememberMe));
       const user = await login({ email: value, password, accountType: role });
       const returnHome = Boolean(location.state?.booking || location.state?.from === '/patient/book');
-      navigate(returnHome ? '/' : (location.state?.from || `/${user.role.toLowerCase()}`), { replace: true, state: returnHome ? { booking: location.state?.booking, loginNotice: 'You are signed in. Continue booking from the home page.' } : location.state?.booking });
+      const destination = user.role === 'PATIENT'
+        ? '/'
+        : (returnHome ? '/' : (location.state?.from || `/${user.role.toLowerCase()}`));
+      navigate(destination, { replace: true, state: returnHome || user.role === 'PATIENT' ? { booking: location.state?.booking, loginNotice: 'You are signed in. Continue booking from the home page.' } : location.state?.booking });
     } catch (requestError) {
       const message = requestError.response?.data?.message || '';
       setError(message || (requestError.request ? 'Could not reach MyAmbulance. Check your connection and try again.' : 'Sign in failed. Please try again.'));
