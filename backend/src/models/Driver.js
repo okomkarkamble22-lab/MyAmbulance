@@ -20,6 +20,34 @@ const driverSchema = new mongoose.Schema({
   },
   displayName: { type: String, required: true, trim: true, minlength: 2, maxlength: 100 },
   profileImage: { type: String, trim: true, maxlength: 2048 },
+  registrationStatus: { type: String, enum: ['PENDING', 'APPROVED', 'REJECTED'], default: 'PENDING', required: true },
+  rejectionReason: { type: String, trim: true, maxlength: 1000 },
+  correctionRequest: { type: String, trim: true, maxlength: 1000 },
+  dateOfBirth: Date,
+  alternatePhone: { type: String, trim: true, maxlength: 20 },
+  residentialAddress: { type: String, trim: true, maxlength: 500 },
+  city: { type: String, trim: true, maxlength: 100 },
+  state: { type: String, trim: true, maxlength: 100 },
+  postalCode: { type: String, trim: true, maxlength: 20 },
+  identity: {
+    aadhaarLast4: { type: String, trim: true, maxlength: 4 },
+    panLast4: { type: String, trim: true, maxlength: 4 }
+  },
+  licence: {
+    numberMasked: { type: String, trim: true, maxlength: 40 },
+    expiryDate: Date,
+    issuingState: { type: String, trim: true, maxlength: 100 }
+  },
+  vehicle: {
+    registrationNumber: { type: String, trim: true, uppercase: true, maxlength: 32 },
+    category: { type: String, enum: ['BLS', 'ALS', 'ICU', 'NEONATAL'] },
+    model: { type: String, trim: true, maxlength: 100 },
+    manufacturer: { type: String, trim: true, maxlength: 100 },
+    manufacturingYear: { type: Number, min: 1900, max: 2100 },
+    insuranceExpiryDate: Date
+  },
+  emergencyContact: { name: { type: String, trim: true, maxlength: 100 }, phone: { type: String, trim: true, maxlength: 20 } },
+  documents: [{ kind: { type: String, trim: true, maxlength: 60 }, fileName: { type: String, trim: true, maxlength: 255 }, mimeType: { type: String, trim: true, maxlength: 100 }, size: { type: Number, max: 10 * 1024 * 1024 } }],
   licenceVerificationStatus: { type: String, enum: DRIVER_LICENCE_STATUSES, default: DRIVER_LICENCE_STATUS.NOT_SUBMITTED, required: true, select: false },
   experienceYears: { type: Number, min: 0, max: 70 },
   // A Driver is assigned to at most one Ambulance. Assignment services must

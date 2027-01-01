@@ -28,8 +28,9 @@ export const listUsers = async ({ page = 1, limit = 50 } = {}) => {
 export const listDrivers = () => driverService.listDrivers();
 
 export const updateDriverVerification = async (driverId, updates) => {
-  const allowed = ['licenceVerificationStatus', 'employmentStatus'];
+  const allowed = ['licenceVerificationStatus', 'employmentStatus', 'registrationStatus', 'rejectionReason', 'correctionRequest'];
   if (!Object.keys(updates).some((key) => allowed.includes(key))) throw new ApiError(400, 'Provide a driver verification field');
+  if (updates.registrationStatus === 'REJECTED' && !String(updates.rejectionReason || '').trim()) throw new ApiError(400, 'A rejection reason is required');
   return driverService.updateDriverVerification(driverId, updates);
 };
 

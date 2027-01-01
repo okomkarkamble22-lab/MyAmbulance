@@ -13,7 +13,10 @@ const driverVerificationValidator = [
   param('driverId').isMongoId(),
   body('licenceVerificationStatus').optional().isIn(DRIVER_LICENCE_STATUSES),
   body('employmentStatus').optional().isIn(DRIVER_EMPLOYMENT_STATUSES),
-  checkExact(['licenceVerificationStatus', 'employmentStatus'].map((field) => body(field).optional()), { locations: ['body'] })
+  body('registrationStatus').optional().isIn(['PENDING', 'APPROVED', 'REJECTED']),
+  body('rejectionReason').optional().isString().trim().isLength({ max: 1000 }),
+  body('correctionRequest').optional().isString().trim().isLength({ max: 1000 }),
+  checkExact(['licenceVerificationStatus', 'employmentStatus', 'registrationStatus', 'rejectionReason', 'correctionRequest'].map((field) => body(field).optional()), { locations: ['body'] })
 ];
 
 router.use(authMiddleware, roleMiddleware(USER_ROLES.ADMIN));

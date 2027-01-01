@@ -27,7 +27,32 @@ const registrationAccountFields = [
 
 export const registerDriverValidator = [
   ...registrationAccountFields,
-  body('displayName').optional().isString().trim().isLength({ min: 2, max: 100 })
+  body('displayName').optional().isString().trim().isLength({ min: 2, max: 100 }),
+  body('alternatePhone').optional({ values: 'falsy' }).isString().trim().matches(/^(?=.*\d)[0-9+ ()-]{7,20}$/),
+  body('dateOfBirth').optional().isISO8601().toDate(),
+  body('residentialAddress').optional().isString().trim().isLength({ max: 500 }),
+  body('city').optional().isString().trim().isLength({ max: 100 }),
+  body('state').optional().isString().trim().isLength({ max: 100 }),
+  body('postalCode').optional().isString().trim().isLength({ max: 20 }),
+  body('aadhaarNumber').optional().isString().trim().isLength({ min: 4, max: 20 }),
+  body('panNumber').optional().isString().trim().isLength({ min: 4, max: 20 }),
+  body('licenceNumber').optional().isString().trim().isLength({ min: 4, max: 40 }),
+  body('licenceExpiryDate').optional().isISO8601().toDate(),
+  body('licenceIssuingState').optional().isString().trim().isLength({ max: 100 }),
+  body('vehicleRegistrationNumber').optional().isString().trim().isLength({ min: 3, max: 32 }),
+  body('vehicleCategory').optional().isIn(['BLS', 'ALS', 'ICU', 'NEONATAL']),
+  body('vehicleModel').optional().isString().trim().isLength({ max: 100 }),
+  body('vehicleManufacturer').optional().isString().trim().isLength({ max: 100 }),
+  body('vehicleManufacturingYear').optional().isInt({ min: 1900, max: 2100 }).toInt(),
+  body('insuranceExpiryDate').optional().isISO8601().toDate(),
+  body('experienceYears').optional().isInt({ min: 0, max: 70 }).toInt(),
+  body('emergencyContactName').optional().isString().trim().isLength({ max: 100 }),
+  body('emergencyContactPhone').optional().isString().trim().matches(/^(?=.*\d)[0-9+ ()-]{7,20}$/),
+  body('documents').optional().isArray({ max: 30 }),
+  body('documents.*.kind').optional().isString().trim().isLength({ max: 60 }),
+  body('documents.*.fileName').optional().isString().trim().isLength({ max: 255 }),
+  body('documents.*.mimeType').optional().isString().trim().isLength({ max: 100 }),
+  body('documents.*.size').optional().isInt({ min: 0, max: 10 * 1024 * 1024 }).toInt()
 ];
 export const registerDriverExact = checkExact(registerDriverValidator, { locations: ['body'] });
 

@@ -2,11 +2,27 @@ import Driver from '../models/Driver.js';
 import User from '../models/User.js';
 import Ambulance from '../models/Ambulance.js';
 import ApiError from '../utils/ApiError.js';
+import Booking from '../models/Booking.js';
+import Feedback from '../models/Feedback.js';
 
-const toDriverResponse = (driver) => ({
+const toDriverResponse = (driver, performance = null) => ({
   id: driver._id.toString(),
   displayName: driver.displayName,
   profileImage: driver.profileImage,
+  registrationStatus: driver.registrationStatus,
+  rejectionReason: driver.rejectionReason,
+  correctionRequest: driver.correctionRequest,
+  dateOfBirth: driver.dateOfBirth,
+  alternatePhone: driver.alternatePhone,
+  residentialAddress: driver.residentialAddress,
+  city: driver.city,
+  state: driver.state,
+  postalCode: driver.postalCode,
+  identity: driver.identity,
+  licence: driver.licence,
+  vehicle: driver.vehicle,
+  emergencyContact: driver.emergencyContact,
+  documents: driver.documents,
   licenceVerificationStatus: driver.licenceVerificationStatus,
   experienceYears: driver.experienceYears,
   employmentStatus: driver.employmentStatus,
@@ -18,15 +34,28 @@ const toDriverResponse = (driver) => ({
     operationalStatus: driver.assignedAmbulance.operationalStatus,
     availabilityStatus: driver.assignedAmbulance.availabilityStatus,
     isActive: driver.assignedAmbulance.isActive
-  } : null
+  } : null,
+  performance
 });
+
+const getPerformance = async (driverId) => {
+  const [totalTrips, completedTrips, cancelledTrips, rejectedRequests, ratings] = await Promise.all([
+    Booking.countDocuments({ driver: driverId }),
+    Booking.countDocuments({ driver: driverId, status: 'COMPLETED' }),
+    Booking.countDocuments({ driver: driverId, status: 'CANCELLED' }),
+    Booking.countDocuments({ 'dispatch.history': { $elemMatch: { driver: driverId, action: 'REJECTED' } } }),
+    Feedback.aggregate([{ $lookup: { from: 'bookings', localField: 'booking', foreignField: '_id', as: 'booking' } }, { $unwind: '$booking' }, { $match: { 'booking.driver': driverId } }, { $group: { _id: null, average: { $avg: '$rating' }, count: { $sum: 1 } } }])
+  ]);
+  const rating = ratings[0] || { average: null, count: 0 };
+  return { totalTrips, completedTrips, cancelledTrips, rejectedRequests, averageRating: rating.average ? Number(rating.average.toFixed(2)) : null, reviewCount: rating.count };
+};
 
 export const getDriverProfile = async (user) => {
   const driver = await Driver.findOne({ user: user._id })
     .select('+user +licenceVerificationStatus +assignedAmbulance')
     .populate({ path: 'assignedAmbulance', select: 'registrationNumber category facilities operationalStatus availabilityStatus isActive' });
   if (!driver) throw new ApiError(404, 'Driver profile not found');
-  return toDriverResponse(driver);
+  return toDriverResponse(driver, await getPerformance(driver._id));
 };
 
 export const updateDriverProfile = async (user, updates) => {
@@ -71,8 +100,17 @@ export const updateDriverVerification = async (driverId, updates) => {
   if (!driver) throw new ApiError(404, 'Driver profile not found');
   if (updates.licenceVerificationStatus) driver.licenceVerificationStatus = updates.licenceVerificationStatus;
   if (updates.employmentStatus) driver.employmentStatus = updates.employmentStatus;
+  if (updates.registrationStatus) driver.registrationStatus = updates.registrationStatus;
+  if (updates.rejectionReason !== undefined) driver.rejectionReason = updates.rejectionReason;
+  if (updates.correctionRequest !== undefined) driver.correctionRequest = updates.correctionRequest;
+  if (updates.registrationStatus === 'APPROVED') {
+    driver.licenceVerificationStatus = 'VERIFIED';
+    driver.employmentStatus = 'ACTIVE';
+  }
+  if (updates.registrationStatus === 'REJECTED') driver.employmentStatus = 'INACTIVE';
+  if (!updates.registrationStatus && updates.licenceVerificationStatus === 'VERIFIED' && updates.employmentStatus === 'ACTIVE') driver.registrationStatus = 'APPROVED';
   await driver.save();
-  const approved = driver.licenceVerificationStatus === 'VERIFIED' && driver.employmentStatus === 'ACTIVE';
+  const approved = driver.registrationStatus === 'APPROVED' && driver.licenceVerificationStatus === 'VERIFIED' && driver.employmentStatus === 'ACTIVE';
   await User.updateOne({ _id: driver.user, role: 'DRIVER' }, { $set: { isActive: approved, isVerified: true } });
   return getDriverProfile(await User.findById(driver.user));
 };

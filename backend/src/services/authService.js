@@ -54,7 +54,8 @@ const assertNewEmail = async (email) => {
   return normalizedEmail;
 };
 
-export const registerDriver = async ({ name, email, phone, password, displayName }) => {
+export const registerDriver = async (input) => {
+  const { name, email, phone, password, displayName } = input;
   const normalizedEmail = await assertNewEmail(email);
   const user = await User.create({
     name,
@@ -69,7 +70,20 @@ export const registerDriver = async ({ name, email, phone, password, displayName
     await Driver.create({
       user: user._id,
       displayName: displayName || name,
+      alternatePhone: input.alternatePhone,
+      dateOfBirth: input.dateOfBirth,
+      residentialAddress: input.residentialAddress,
+      city: input.city,
+      state: input.state,
+      postalCode: input.postalCode,
+      identity: { aadhaarLast4: input.aadhaarNumber?.slice(-4), panLast4: input.panNumber?.slice(-4) },
+      licence: { numberMasked: input.licenceNumber ? `••••${input.licenceNumber.slice(-4)}` : undefined, expiryDate: input.licenceExpiryDate, issuingState: input.licenceIssuingState },
+      vehicle: { registrationNumber: input.vehicleRegistrationNumber, category: input.vehicleCategory, model: input.vehicleModel, manufacturer: input.vehicleManufacturer, manufacturingYear: input.vehicleManufacturingYear, insuranceExpiryDate: input.insuranceExpiryDate },
+      experienceYears: input.experienceYears,
+      emergencyContact: { name: input.emergencyContactName, phone: input.emergencyContactPhone },
+      documents: input.documents || [],
       licenceVerificationStatus: 'PENDING',
+      registrationStatus: 'PENDING',
       employmentStatus: 'INACTIVE'
     });
   } catch (error) {

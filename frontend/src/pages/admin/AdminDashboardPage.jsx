@@ -224,27 +224,31 @@ const AdminDashboardPage = () => {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <p className="font-bold text-[#171717]">{driver.displayName || driver.licenceNumber || driver.id}</p>
-                      <p className="text-xs text-[#525252]">{driver.employmentStatus}</p>
+                      <p className="text-xs text-[#525252]">{driver.user?.email || 'No email'} Â· {driver.employmentStatus}</p>
                     </div>
-                    <StatusBadge status={driver.licenceVerificationStatus} />
+                    <StatusBadge status={driver.registrationStatus || driver.licenceVerificationStatus} />
                   </div>
+                  {driver.rejectionReason && <p className="mt-2 rounded-lg bg-red-50 p-2 text-xs text-[#B91C1C]">Rejected: {driver.rejectionReason}</p>}
                   <div className="mt-3 flex flex-wrap gap-2">
-                    {driver.licenceVerificationStatus !== 'VERIFIED' && (
+                    {driver.registrationStatus !== 'APPROVED' && (
                       <button
                         type="button"
-                        onClick={() => changeDriverVerification(driver.id, { licenceVerificationStatus: 'VERIFIED' })}
+                        onClick={() => changeDriverVerification(driver.id, { registrationStatus: 'APPROVED' })}
                         className="rounded-lg bg-[#16A34A] px-2.5 py-1 text-xs font-bold text-white"
                       >
-                        Verify licence
+                        Approve driver
                       </button>
                     )}
-                    {driver.licenceVerificationStatus === 'PENDING' && (
+                    {driver.registrationStatus !== 'REJECTED' && (
                       <button
                         type="button"
-                        onClick={() => changeDriverVerification(driver.id, { licenceVerificationStatus: 'REJECTED' })}
+                        onClick={() => {
+                          const reason = window.prompt('Rejection reason (required):', driver.rejectionReason || '');
+                          if (reason?.trim()) void changeDriverVerification(driver.id, { registrationStatus: 'REJECTED', rejectionReason: reason.trim() });
+                        }}
                         className="rounded-lg border border-red-200 px-2.5 py-1 text-xs font-bold text-[#B91C1C]"
                       >
-                        Reject
+                        Reject with reason
                       </button>
                     )}
                   </div>

@@ -24,6 +24,7 @@ import BookingPage from '../pages/patient/BookingPage.jsx';
 import BookingHistoryPage from '../pages/patient/BookingHistoryPage.jsx';
 import BookingDetailsPage from '../pages/patient/BookingDetailsPage.jsx';
 import AmbulanceDetailsPage from '../pages/public/AmbulanceDetailsPage.jsx';
+import DriverRegistrationPage from '../pages/auth/DriverRegistrationPage.jsx';
 
 const AppRoutes = () => (
   <Routes>
@@ -38,6 +39,7 @@ const AppRoutes = () => (
       <Route path="/login/driver" element={<LoginPage expectedRole="DRIVER" />} />
       <Route path="/login/admin" element={<LoginPage expectedRole="ADMIN" />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/register/driver" element={<DriverRegistrationPage />} />
       <Route path="/verify-email" element={<VerifyEmailPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />

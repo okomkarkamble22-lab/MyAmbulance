@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, BellRing, Check, Clock, LocateFixed, Radio, X } from 'lucide-react';
+import { AlertTriangle, BellRing, Check, Clock, LocateFixed, Phone, Radio, ShieldAlert, X } from 'lucide-react';
 import DashboardShell from '../../components/dashboard/DashboardShell.jsx';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
 import Loader from '../../components/common/Loader.jsx';
@@ -250,6 +250,11 @@ const DriverDashboardPage = () => {
     () => bookings.filter((item) => item.status !== 'PENDING'),
     [bookings]
   );
+  const performance = profile?.performance || {};
+  const expiryWarnings = [
+    ['Driving licence', profile?.licence?.expiryDate],
+    ['Insurance', profile?.vehicle?.insuranceExpiryDate]
+  ].filter(([, value]) => value && (new Date(value).getTime() - Date.now()) / 86400000 <= 30);
 
   return (
     <DashboardShell title="Driver dashboard" eyebrow="Driver dispatch">
@@ -274,6 +279,11 @@ const DriverDashboardPage = () => {
 
       {profile && (
         <>
+          {(profile.registrationStatus === 'REJECTED' || profile.correctionRequest) && <div className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-[#B91C1C]"><b>Registration needs attention.</b><p className="mt-1">{profile.rejectionReason || profile.correctionRequest}</p></div>}
+          {expiryWarnings.length > 0 && <div className="mb-5 rounded-xl border border-orange-200 bg-[#FFF1E8] p-4 text-sm text-[#B91C1C]"><b>Document expiry alert</b><p className="mt-1">{expiryWarnings.map(([label, value]) => `${label} expires ${new Date(value).toLocaleDateString()}`).join(' · ')}. Renew before going online.</p></div>}
+          <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {[['Total trips', performance.totalTrips], ['Completed', performance.completedTrips], ['Cancelled', performance.cancelledTrips], ['Average rating', performance.averageRating ?? 'No reviews']].map(([label, value]) => <div key={label} className="rounded-xl border border-neutral-200 bg-white p-4"><p className="text-xs font-semibold text-[#525252]">{label}</p><p className="mt-2 text-2xl font-bold text-[#171717]">{value}</p></div>)}
+          </div>
           <div className="grid gap-4 md:grid-cols-3">
             <div className="rounded-2xl bg-[#DC2626] p-5 text-white">
               <p className="text-sm text-red-100">Driver verification</p>
@@ -285,7 +295,7 @@ const DriverDashboardPage = () => {
               <p className="mt-3 text-lg font-bold text-[#171717]">{profile.assignedAmbulance?.registrationNumber || 'Not assigned'}</p>
               <p className="mt-1 text-sm text-[#525252]">{profile.assignedAmbulance?.category || 'No vehicle'}</p>
               {profile.assignedAmbulance && <button type="button" onClick={toggleAvailability}
-                disabled={changingAvailability || !!active || pendingOffers.length > 0}
+                disabled={changingAvailability || !!active || pendingOffers.length > 0 || expiryWarnings.length > 0 || profile.registrationStatus === 'REJECTED'}
                 className="mt-3 rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-50">
                 {active || pendingOffers.length ? 'Reserved for trip' : online ? 'Go offline' : 'Go online and share location'}
               </button>}
@@ -319,6 +329,7 @@ const DriverDashboardPage = () => {
               </button>
             </div>
           </div>
+          {active && <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4"><div className="flex items-center gap-2 text-sm font-bold text-[#B91C1C]"><ShieldAlert size={18}/>Emergency assistance during this trip</div><a href="tel:108" className="inline-flex items-center gap-2 rounded-lg bg-[#DC2626] px-3 py-2 text-sm font-bold text-white"><Phone size={16}/>Call 108</a></div>}
 
           {pendingOffers.length > 0 && (
             <section className="mt-6 space-y-4" aria-label="Incoming ambulance requests">
