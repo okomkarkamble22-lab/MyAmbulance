@@ -1,26 +1,41 @@
-# MyAmbulance
+# MyAmbulance – Smart Ambulance Booking & Emergency Response System
 
-MyAmbulance is an academic ambulance discovery, booking, dispatch, and tracking platform. It is organized as a React/Vite frontend and an Express/MongoDB backend, with role-based workflows for Users, Drivers, Hospitals, and Administrators.
+MyAmbulance is an academic ambulance discovery, booking, dispatch, and tracking platform. It connects Users with available ambulances and approved Hospitals while providing operational workflows for Drivers, Hospitals, and Administrators.
+
+The project is organized as a React/Vite frontend and an Express/MongoDB backend. It demonstrates secure API design, validation, role-based access control, Socket.IO integration, Leaflet maps, and automated testing.
 
 ## Project objectives
 
-- Help a User find nearby ambulances and approved hospitals.
-- Support authenticated ambulance booking and booking lifecycle management.
-- Give Drivers access to assigned bookings, dispatch offers, status updates, and location reporting.
+- Simplify ambulance discovery during medical emergencies.
+- Help Users find nearby ambulances and approved Hospitals.
+- Support authenticated booking and booking lifecycle management.
+- Give Drivers access to dispatch offers, trip status updates, and location reporting.
 - Give Hospitals tools for hospital and ambulance operations.
-- Give Administrators oversight of users, Drivers, Hospitals, ambulances, and bookings.
-- Demonstrate secure API design, validation, role-based access control, Socket.IO integration, Leaflet maps, and automated testing.
+- Give Administrators oversight of Users, Drivers, Hospitals, ambulances, and bookings.
 
 ## Main features
 
 - User registration, email verification, login, logout, password reset, and cookie-based sessions.
 - Role-protected User, Driver, Hospital, and Admin routes.
-- Approved hospital directory and nearby ambulance search.
+- Approved Hospital directory and nearby ambulance search.
 - Ambulance categories, facilities, availability, and operational status management.
 - Booking creation, idempotency protection, lifecycle status changes, cancellation, and transaction-aware reservation logic.
 - Driver dispatch offers with accept/reject and redispatch handling.
-- Leaflet maps, location reporting, stale-location handling, HTTP tracking fallback, and Socket.IO real-time events.
-- Backend Jest tests, frontend production builds, and Playwright browser workflows.
+- Leaflet maps, pickup and destination visualization, location reporting, stale-location handling, HTTP tracking fallback, and Socket.IO events.
+- Booking history/details, role dashboards, backend Jest tests, frontend production builds, and Playwright browser workflows.
+
+## Role modules
+
+| Role | Responsibilities |
+| --- | --- |
+| User | Register, verify email, sign in, search ambulances, choose a Hospital, create and manage bookings, view booking history/details, and follow tracking information. |
+| Driver | Register or sign in, manage profile and availability, view assigned work and dispatch offers, accept or reject offers, update trip status, and report location. |
+| Hospital | Manage Hospital information, ambulances, availability, assigned Drivers, and relevant bookings. |
+| Admin | Review platform overview data, manage Users, verify Drivers, approve Hospitals, and oversee ambulances and bookings. |
+
+## Live ambulance tracking
+
+The application uses Leaflet for interactive maps and Socket.IO for real-time communication. Authorized tracking endpoints and the frontend polling fallback support location reads and Driver location writes when a live socket update is unavailable. Booking and trip status updates are protected by authentication and role authorization.
 
 ## Technology stack
 
@@ -43,15 +58,6 @@ MyAmbulance is an academic ambulance discovery, booking, dispatch, and tracking 
 - express-validator, CORS, and express-rate-limit
 - Jest and Nodemon
 
-## Role modules
-
-| Role | Responsibilities |
-| --- | --- |
-| User | Register, verify email, sign in, search ambulances, choose a hospital, create and manage bookings, view booking history/details, and follow tracking information. |
-| Driver | Sign in, view assigned work and dispatch offers, accept or reject offers, update trip status, manage availability, and report location. |
-| Hospital | Manage hospital information, ambulances, availability, assigned Drivers, and relevant bookings. |
-| Admin | Review platform overview data, manage users, verify Drivers, approve Hospitals, and oversee ambulances and bookings. |
-
 ## Screenshots
 
 Screenshots are stored in [`screenshots/`](./screenshots/):
@@ -65,13 +71,13 @@ Screenshots are stored in [`screenshots/`](./screenshots/):
 
 ```text
 MyAmbulance/
-├── .github/workflows/       # CI workflows
-├── backend/                 # Express API, MongoDB models, services, sockets, and tests
-├── frontend/                # React/Vite application and browser tests
-├── screenshots/             # Project screenshots for documentation
+├── .github/workflows/        # CI workflows
+├── backend/                  # Express API, MongoDB models, services, sockets, and tests
+├── frontend/                 # React/Vite application and browser tests
+├── screenshots/              # Project screenshots
 ├── docs/
-│   ├── architecture/        # Architecture and implementation notes
-│   └── project-documentation/# Test reports and project verification notes
+│   ├── architecture/         # Architecture and implementation notes
+│   └── project-documentation/ # Test reports and verification notes
 ├── .gitignore
 ├── README.md
 ├── package.json
@@ -84,8 +90,6 @@ The backend follows a routes → controllers → services → models structure. 
 
 Requirements: Node.js 20 or newer, npm, and a MongoDB deployment that supports the transaction behavior used by booking writes. A replica set or sharded deployment is required for transaction-backed booking operations.
 
-Clone the repository, then install each package:
-
 ```bash
 cd backend
 npm install
@@ -94,11 +98,11 @@ cd ../frontend
 npm install
 ```
 
-Runtime dependencies are defined independently in `backend/package.json` and `frontend/package.json`; their lockfiles should be used for reproducible installs. The root package metadata is preserved for the repository and does not replace either package install.
+Runtime dependencies are defined independently in `backend/package.json` and `frontend/package.json`; use their lockfiles for reproducible installs.
 
 ## Environment setup
 
-Do not commit `.env` files or secrets. Use the checked-in examples:
+Do not commit `.env` files or secrets. Copy the checked-in examples:
 
 ```bash
 cd backend
@@ -110,7 +114,7 @@ cp .env.example .env
 
 On Windows PowerShell, use `Copy-Item .env.example .env` instead of `cp`.
 
-Backend environment values are documented in [`backend/.env.example`](./backend/.env.example). At minimum, configure:
+Backend values are documented in [`backend/.env.example`](./backend/.env.example). At minimum, configure:
 
 - `MONGODB_URI`
 - `JWT_SECRET` with at least 32 characters
@@ -118,7 +122,7 @@ Backend environment values are documented in [`backend/.env.example`](./backend/
 
 Email delivery, dispatch timing, and tracking freshness settings are also available in the backend example file.
 
-Frontend environment values are documented in [`frontend/.env.example`](./frontend/.env.example). Configure:
+Frontend values are documented in [`frontend/.env.example`](./frontend/.env.example). Configure:
 
 - `VITE_API_BASE_URL`, normally `http://localhost:5000/api`
 - `VITE_SOCKET_URL`, normally `http://localhost:5000`
@@ -142,7 +146,7 @@ cd frontend
 npm run dev
 ```
 
-The Vite development server prints the local URL. Keep the hostname consistent with `CLIENT_URL` when testing cookie-authenticated requests.
+Keep the frontend hostname consistent with `CLIENT_URL` when testing cookie-authenticated requests.
 
 ## Verification commands
 
@@ -155,7 +159,7 @@ npm run build
 npm run e2e
 ```
 
-The Playwright workflows may require a running backend and suitable test data. Do not use production credentials or a production database for automated tests.
+Playwright workflows may require a running backend and suitable test data. Do not use production credentials or a production database for automated tests.
 
 ## Backend and API overview
 
@@ -163,11 +167,11 @@ The Express application is mounted under `/api` and includes:
 
 - `/api/auth` — registration, role registration, login, logout, current-user, verification, and password reset.
 - `/api/users` — authenticated User profile operations.
-- `/api/hospitals` — public directory, hospital management, and Admin approval.
+- `/api/hospitals` — public directory, Hospital management, and Admin approval.
 - `/api/ambulances` — listing, nearby search, details, status, availability, and management.
 - `/api/bookings` — create, list, detail, accept/reject, status updates, cancellation, and simulation support.
 - `/api/drivers` — Driver profile and assignable Driver operations.
-- `/api/admin` — Admin overview, user/Driver management, and verification actions.
+- `/api/admin` — Admin overview, User/Driver management, and verification actions.
 - `/api/tracking` — authorized booking location reads and Driver location writes.
 - `/api/notifications` and `/api/feedback` — notification and feedback endpoints.
 
@@ -176,8 +180,8 @@ The API uses response envelopes containing `success`, `message`, and `data`. Aut
 ## Main application workflow
 
 1. A User registers and verifies their email, then signs in.
-2. The User enters a pickup location, destination hospital, ambulance category, and optional facilities.
-3. The frontend queries the hospital directory and nearby ambulance search API.
+2. The User enters a pickup location, destination Hospital, ambulance category, and optional facilities.
+3. The frontend queries the Hospital directory and nearby ambulance search API.
 4. An authenticated User can create a booking. Booking services validate eligibility and reserve resources using transaction-aware logic and idempotency protection.
 5. Dispatch selects an eligible Driver and sends an offer through the supported dispatch flow.
 6. The Driver accepts or rejects the offer, updates trip status, and reports location while the trip is active.
@@ -189,4 +193,4 @@ Historical implementation notes and verification reports are organized under [`d
 
 ## Academic submission note
 
-This repository intentionally keeps the backend and frontend as separate packages so each layer can be installed, tested, and demonstrated independently. CI in [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) runs backend tests and the frontend production build on pushes and pull requests to `main`.
+This repository keeps the backend and frontend as separate packages so each layer can be installed, tested, and demonstrated independently. CI in [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) runs backend tests and the frontend production build on pushes and pull requests to `main`.
