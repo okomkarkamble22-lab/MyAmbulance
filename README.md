@@ -223,25 +223,6 @@ The application requires a properly configured database to manage users, drivers
 
 ---
 
-## 📸 Application Screenshots
-
-The `screenshots/` directory contains screenshots demonstrating the different modules and functionalities of MyAmbulance.
-
-Screenshots include:
-
-- User dashboard.
-- Ambulance search and booking.
-- Ambulance details.
-- Live ambulance tracking.
-- Driver dashboard.
-- Driver booking requests.
-- Hospital dashboard.
-- Administrator dashboard.
-- User and driver management.
-- Booking management.
-
----
-
 ## 🗄️ Database Design
 
 MyAmbulance uses MongoDB to store and manage application information.
@@ -296,7 +277,6 @@ Potential improvements include:
 
 MCA Student | Full Stack Developer | Cloud & DevOps Enthusiast
 
-GitHub: [Your GitHub Profile](YOUR_GITHUB_PROFILE_URL)
 
 ---
 
