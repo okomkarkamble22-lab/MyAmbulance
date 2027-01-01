@@ -65,6 +65,7 @@ const Homepage = ({ findAmbulance = false }) => {
   const [locationBusy, setLocationBusy] = useState(false);
   const [searchingPopup, setSearchingPopup] = useState(false);
   const locationAttempted = useRef(false);
+  const bookingRequested = useRef(false);
   useEffect(() => {
     let active = true;
     setDropdownHospitalState('loading');
@@ -114,6 +115,7 @@ const Homepage = ({ findAmbulance = false }) => {
       setSearchState(availableAmbulances.length ? 'results' : 'empty');
       setBookingMessage('');
       if (availableAmbulances.length && user?.role === 'PATIENT' && form.hospital) {
+        bookingRequested.current = true;
         const key = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`;
         const bookingResponse = await createBooking({
           ambulanceId: availableAmbulances[0].id,
@@ -130,9 +132,9 @@ const Homepage = ({ findAmbulance = false }) => {
         return;
       }
       if (availableAmbulances.length && !form.hospital) setBookingMessage('Choose a destination hospital to send the request to an available Driver.');
-    } catch {
+    } catch (requestError) {
       setSearchState('error');
-      setBookingMessage('Ambulance search failed. Please try again.');
+      setBookingMessage(requestError.response?.data?.message || requestError.userMessage || 'Ambulance search failed. Please try again.');
     } finally {
       setSearchingPopup(false);
     }
@@ -140,6 +142,11 @@ const Homepage = ({ findAmbulance = false }) => {
   useEffect(() => {
     if (findAmbulance && !pickupCoordinates && !locationAttempted.current) requestPickupLocation();
   }, [findAmbulance, pickupCoordinates]);
+  useEffect(() => {
+    if (findAmbulance && user?.role === 'PATIENT' && pickupCoordinates && form.hospital && !bookingRequested.current && !searchingPopup) {
+      void submitBooking(null, pickupCoordinates);
+    }
+  }, [findAmbulance, user?.role, pickupCoordinates, form.hospital]);
   const closeMenu = () => setMenuOpen(false);
 
   useEffect(() => {
