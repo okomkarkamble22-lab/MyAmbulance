@@ -48,6 +48,8 @@ const AppRoutes = () => (
       <Route path="book" element={<BookingPage />} />
       <Route path="bookings" element={<BookingHistoryPage />} />
       <Route path="bookings/:bookingId" element={<BookingDetailsPage />} />
+      <Route path="bookings/:bookingId/tracking" element={<BookingDetailsPage />} />
+      <Route path="bookings/:bookingId/completed" element={<BookingDetailsPage />} />
       <Route path="profile" element={<ProfilePage />} />
       </Route>
     </Route>
