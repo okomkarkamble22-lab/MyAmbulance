@@ -225,7 +225,7 @@ const BookingPage = () => {
       setSelected(null);
       setResults([]);
       setState('idle');
-      navigate(`/patient/bookings/${data.data.booking.id}`, {
+      navigate(`/patient/ride/${data.data.booking.id}`, {
         state: { justRequested: true }
       });
     } catch (requestError) {
@@ -448,6 +448,7 @@ const BookingPage = () => {
           <h2 className="text-xl font-bold text-[#171717]">Choose your ambulance</h2>
           <p className="mt-1 text-sm text-[#525252]">Only backend-confirmed availability is shown. Click a card or map pin.</p>
           <div className="mt-5 grid gap-3">
+            {state === 'loading' && <div className="rounded-xl border border-red-100 bg-red-50 p-5 text-center"><div className="mx-auto h-8 w-8 animate-spin rounded-full border-4 border-red-200 border-t-[#DC2626]"/><p className="mt-3 font-bold text-[#171717]">Searching for Available Drivers Near You</p><p className="mt-1 text-sm text-[#525252]">We are finding an available ambulance and notifying nearby drivers. Please wait while we connect you.</p><p className="mt-3 text-xs font-semibold text-[#B91C1C]">Selected type: {form.requestedCategory}</p></div>}
             {state === 'loading' && <Loader />}
             {state === 'empty' && <p className="rounded-xl bg-[#FAFAFA] p-4 text-sm text-[#525252]">No nearby ambulance matches these requirements.</p>}
             {state === 'error' && <p className="rounded-xl bg-red-50 p-4 text-sm text-[#B91C1C]">Search failed. Correct the trip details and try again.</p>}

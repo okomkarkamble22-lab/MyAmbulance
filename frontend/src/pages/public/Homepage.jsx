@@ -46,7 +46,7 @@ const Homepage = ({ findAmbulance = false }) => {
     if (pickupCoordinates) { params.set('lat', pickupCoordinates.latitude); params.set('lng', pickupCoordinates.longitude); }
     navigate(`/find-ambulance?${params}`);
   };
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeSection, setActiveSection] = useState('home');
   const [form, setForm] = useState({ pickup: initial.get('pickup') || '', hospital: initial.get('hospital') || '', type: ['BLS', 'ALS', 'ICU', 'NEONATAL'].includes(initial.get('type')) ? initial.get('type') : 'BLS' });
@@ -142,7 +142,7 @@ const Homepage = ({ findAmbulance = false }) => {
         <button className="hp-menu-toggle" type="button" aria-label={menuOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X /> : <Menu />}</button>
         <div className={`hp-nav-links${menuOpen ? ' is-open' : ''}`}>
           <a className={activeSection === 'home' ? 'is-active' : ''} href="/" onClick={closeMenu}>Home</a><a className={activeSection === 'booking' ? 'is-active' : ''} href="/find-ambulance" onClick={closeMenu}>Find Ambulance</a><a className={activeSection === 'hospitals' ? 'is-active' : ''} href="/#hospitals" onClick={closeMenu}>Hospitals</a><a className={activeSection === 'how-it-works' ? 'is-active' : ''} href="/#how-it-works" onClick={closeMenu}>How It Works</a><a className={activeSection === 'about' ? 'is-active' : ''} href="#about" onClick={closeMenu}>About Us</a><a className={activeSection === 'contact' ? 'is-active' : ''} href="#contact" onClick={closeMenu}>Contact</a>
-          <Link className="hp-login" to="/login/user" onClick={closeMenu}>Login</Link><Link className="hp-button hp-button-primary hp-signup" to="/register" onClick={closeMenu}>Sign Up</Link><a className="hero-header-call" href="tel:108"><Phone size={16}/>Call 108</a>
+          {user ? <><span className="hp-auth-status">● Logged in</span><Link className="hp-login" to={`/${user.role.toLowerCase()}`} onClick={closeMenu}>{user.name || 'My dashboard'}</Link><button className="hp-login hp-logout-button" type="button" onClick={async () => { closeMenu(); await logout(); }}>Logout</button></> : <><Link className="hp-login" to="/login/user" onClick={closeMenu}>Login</Link><Link className="hp-button hp-button-primary hp-signup" to="/register" onClick={closeMenu}>Sign Up</Link></>}<a className="hero-header-call" href="tel:108"><Phone size={16}/>Call 108</a>
         </div>
       </div>
     </nav>}

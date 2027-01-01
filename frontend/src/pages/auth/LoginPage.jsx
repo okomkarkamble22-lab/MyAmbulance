@@ -4,10 +4,7 @@ import { Check, Eye } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import authApi from '../../services/auth.js';
 import pageAmbulance from '../../assets/login/page-ambulance.png';
-import softArcsAndCross from '../../assets/login/soft-arcs-cross.svg';
 import citySkyline from '../../assets/login/city-skyline.svg';
-import foregroundWaves from '../../assets/login/foreground-waves.svg';
-import heartbeatConnector from '../../assets/login/heartbeat-connector.svg';
 import brandLogo from '../../images/myambulance-logo.png';
 import adminShield from '../../assets/login/admin-shield.svg';
 import fastResponseIcon from '../../assets/login/fast-response.svg';
@@ -20,6 +17,7 @@ import passwordIcon from '../../assets/login/password.svg';
 import showPasswordIcon from '../../assets/login/show-password.svg';
 import continueArrowIcon from '../../assets/login/continue-arrow.svg';
 import addAccountIcon from '../../assets/login/add-account.svg';
+import './LoginPage.css';
 
 const benefits = [
   { label: 'Fast Response', icon: fastResponseIcon },
@@ -27,33 +25,36 @@ const benefits = [
   { label: 'Better Care', icon: betterCareIcon },
 ];
 
-const getCanvasScale = () => {
-  if (typeof window === 'undefined' || window.innerWidth <= 1100) return 1;
-  return Math.min(1, window.innerWidth / 1440, window.innerHeight / 810);
-};
+const accountTypes = [
+  { role: 'USER', label: 'User', icon: userIcon },
+  { role: 'DRIVER', label: 'Driver', icon: driverIcon },
+];
 
 const LoginPage = ({ expectedRole = 'USER' }) => {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const routeRole = location.pathname.endsWith('/admin') ? 'ADMIN'
+    : location.pathname.endsWith('/driver') ? 'DRIVER'
+    : expectedRole;
+
+  const [role, setRole] = useState(routeRole);
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(() => window.localStorage.getItem('myambulance_remember') === 'true');
   const [error, setError] = useState('');
-  const [verificationAvailable, setVerificationAvailable] = useState(false);
   const [notice, setNotice] = useState('');
+  const [verificationAvailable, setVerificationAvailable] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [canvasScale, setCanvasScale] = useState(getCanvasScale);
-  const isDriver = expectedRole === 'DRIVER';
-  const isAdmin = expectedRole === 'ADMIN';
-  const hasFeedback = Boolean(error || notice);
+  const isAdmin = role === 'ADMIN';
 
-  useEffect(() => {
-    const updateCanvasScale = () => setCanvasScale(getCanvasScale());
-    window.addEventListener('resize', updateCanvasScale);
-    return () => window.removeEventListener('resize', updateCanvasScale);
-  }, []);
+  const clearFeedback = () => { setError(''); setNotice(''); setVerificationAvailable(false); };
+
+  // Keep the selected role in step with the URL (e.g. the Admin Login link).
+  useEffect(() => { setRole(routeRole); clearFeedback(); }, [routeRole]);
+
+  const chooseRole = (nextRole) => { setRole(nextRole); clearFeedback(); };
 
   const submit = async (event) => {
     event.preventDefault();
@@ -64,11 +65,12 @@ const LoginPage = ({ expectedRole = 'USER' }) => {
     if (!value) { setError('Enter your email or mobile number.'); return; }
     if (!isEmail && !isPhone) { setError('Enter a valid email address or mobile number.'); return; }
     if (!password) { setError('Enter your password.'); return; }
-    setBusy(true); setError(''); setNotice(''); setVerificationAvailable(false);
+    setBusy(true); clearFeedback();
     try {
       window.localStorage.setItem('myambulance_remember', String(rememberMe));
-      const user = await login({ email: value, password, accountType: expectedRole });
-      navigate(location.state?.from || `/${user.role.toLowerCase()}`, { replace: true, state: location.state?.booking });
+      const user = await login({ email: value, password, accountType: role });
+      const returnHome = Boolean(location.state?.booking || location.state?.from === '/patient/book');
+      navigate(returnHome ? '/' : (location.state?.from || `/${user.role.toLowerCase()}`), { replace: true, state: returnHome ? { booking: location.state?.booking, loginNotice: 'You are signed in. Continue booking from the home page.' } : location.state?.booking });
     } catch (requestError) {
       const message = requestError.response?.data?.message || '';
       setError(message || (requestError.request ? 'Could not reach MyAmbulance. Check your connection and try again.' : 'Sign in failed. Please try again.'));
@@ -87,92 +89,87 @@ const LoginPage = ({ expectedRole = 'USER' }) => {
     } finally { setBusy(false); }
   };
 
-  return <main className="auth-page">
-    <div className="auth-canvas" style={{
-      '--canvas-scale': canvasScale,
-      '--canvas-width': `${1440 * canvasScale}px`,
-      '--canvas-height': `${810 * canvasScale}px`,
-    }}>
-      <div className="auth-design">
-      <div className="login-artwork" aria-hidden="true">
-        <img className="artwork-full artwork-arcs" src={softArcsAndCross} alt="" />
-        <div className="artwork-city"><img src={citySkyline} alt="" /></div>
-        <img className="artwork-ambulance" src={pageAmbulance} alt="" />
-        <img className="artwork-full artwork-heartbeat" src={heartbeatConnector} alt="" />
-        <img className="artwork-full artwork-waves" src={foregroundWaves} alt="" />
-      </div>
-
-      <header className="auth-topbar">
-        <Link className="brand" to="/" aria-label="MyAmbulance home">
-          <img className="brand-logo" src={brandLogo} alt="MyAmbulance — Book. Reach. Care." />
+  return (
+    <main className="ma-login" style={{ '--skyline': `url("${citySkyline}")` }}>
+      <header className="ma-topbar">
+        <Link to="/" aria-label="MyAmbulance home">
+          <img className="ma-logo" src={brandLogo} alt="MyAmbulance: Book. Reach. Care." />
         </Link>
-        <Link className="admin-login" to="/login/admin"><img src={adminShield} alt="" /><span>Admin Login</span></Link>
+        <Link className="ma-admin" to="/login/admin"><img src={adminShield} alt="" />Admin Login</Link>
       </header>
 
-      <section className="auth-hero" aria-labelledby="hero-heading">
-        <h1 id="hero-heading">Emergency Help,<br /><span>Just a Click Away</span></h1>
-        <p className="hero-description">Book an ambulance, get quick assistance<br />and save lives.</p>
-        <div className="service-highlights">
-          {benefits.map((benefit, index) => <div className="service-benefit" key={benefit.label}>
-            <span className="benefit-icon"><img src={benefit.icon} alt="" /></span>
-            <b>{benefit.label}</b>
-            {index < benefits.length - 1 && <span className="benefit-divider" aria-hidden="true" />}
-          </div>)}
-        </div>
-      </section>
+      <div className="ma-content">
+        <section className="ma-hero" aria-labelledby="hero-heading">
+          <h1 id="hero-heading">Emergency Help,<span>Just a Click Away</span></h1>
+          <p>Book an ambulance, get quick assistance and save lives.</p>
+          <ul className="ma-benefits">
+            {benefits.map(({ label, icon }) => (
+              <li key={label}><span><img src={icon} alt="" /></span>{label}</li>
+            ))}
+          </ul>
+          <img className="ma-ambulance" src={pageAmbulance} alt="" />
+        </section>
 
-      <section className={`login-card${hasFeedback ? ' has-feedback' : ''}`} aria-labelledby="login-heading">
-        <div className="card-heading">
+        <section className="ma-card" aria-labelledby="login-heading">
           <h2 id="login-heading">Welcome <span>Back!</span></h2>
-          <p>{isAdmin ? 'Administrator access' : 'Login to access your account'}</p>
-        </div>
-        {!isAdmin && <div className="account-tabs" role="tablist" aria-label="Choose account type">
-          <button type="button" role="tab" aria-selected={!isDriver} onClick={() => navigate('/login/user')} className={`account-tab${!isDriver ? ' active' : ''}`}>
-            <img src={userIcon} alt="" /><span>User</span>
-          </button>
-          <button type="button" role="tab" aria-selected={isDriver} onClick={() => navigate('/login/driver')} className={`account-tab${isDriver ? ' active' : ''}`}>
-            <img src={driverIcon} alt="" /><span>Driver</span>
-          </button>
-        </div>}
-        {!isAdmin && <div className="tab-underline" aria-hidden="true"><span /></div>}
+          <p className="ma-sub">
+            {isAdmin ? 'Administrator access' : `Login to your ${role === 'DRIVER' ? 'driver' : 'user'} account`}
+          </p>
 
-        <form className="login-form" onSubmit={submit} noValidate>
-          <div className="credentials">
-            <label className="form-field">
+          {!isAdmin && (
+            <div className="ma-tabs" role="group" aria-label="Choose account type">
+              <span className={`ma-slider${role === 'DRIVER' ? ' right' : ''}`} aria-hidden="true" />
+              {accountTypes.map((type) => (
+                <button key={type.role} type="button" aria-pressed={role === type.role} onClick={() => chooseRole(type.role)}>
+                  <img src={type.icon} alt="" />{type.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <form onSubmit={submit} noValidate>
+            <label className="ma-field">
               <img src={emailMobileIcon} alt="" />
-              <input autoComplete="username" inputMode="email" type="text" value={identifier} onChange={(event) => { setIdentifier(event.target.value); setError(''); setVerificationAvailable(false); }} placeholder="Email or Mobile Number" aria-label="Email or Mobile Number" aria-invalid={Boolean(error)} />
+              <input autoComplete="username" type="text" value={identifier} placeholder="Email or Mobile Number" aria-label="Email or Mobile Number" aria-invalid={Boolean(error)}
+                onChange={(event) => { setIdentifier(event.target.value); clearFeedback(); }} />
             </label>
-            <div className="form-field password-field">
+            <div className="ma-field">
               <img src={passwordIcon} alt="" />
-              <input autoComplete="current-password" type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => { setPassword(event.target.value); setError(''); }} placeholder="Password" aria-label="Password" aria-invalid={Boolean(error && !password)} />
-              <button type="button" className="password-toggle" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword}>
+              <input autoComplete="current-password" type={showPassword ? 'text' : 'password'} value={password} placeholder="Password" aria-label="Password" aria-invalid={Boolean(error && !password)}
+                onChange={(event) => { setPassword(event.target.value); setError(''); }} />
+              <button type="button" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword}>
                 {showPassword ? <Eye size={21} strokeWidth={1.8} /> : <img src={showPasswordIcon} alt="" />}
               </button>
             </div>
-          </div>
-          <div className="login-options">
-            <label className="remember-option">
-              <input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} />
-              <span className="custom-check"><Check size={13} /></span><span>Remember Me</span>
-            </label>
-            <Link to="/forgot-password">Forgot Password?</Link>
-          </div>
-          {(error || notice) && <div className={`login-feedback${notice ? ' success' : ''}`} role={notice ? 'status' : 'alert'}>
-            {error || notice}
-            {error && verificationAvailable && <button type="button" className="resend-link" disabled={busy} onClick={resendVerification}>Resend Verification Email</button>}
-          </div>}
-          <button className="login-submit" type="submit" disabled={busy}>
-            <span>{busy ? 'Logging in...' : 'Login'}</span>
-            {!busy && <img src={continueArrowIcon} alt="" />}
-            {busy && <span className="button-spinner" aria-hidden="true" />}
-          </button>
-        </form>
-        <div className="register-separator"><span>Don't have an account?</span></div>
-        <Link className="register-button" to="/register"><img src={addAccountIcon} alt="" /><span>Register Now</span></Link>
-      </section>
+
+            <div className="ma-options">
+              <label className="ma-remember">
+                <input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} />
+                <span aria-hidden="true"><Check size={13} /></span>Remember Me
+              </label>
+              <Link to="/forgot-password">Forgot Password?</Link>
+            </div>
+
+            {(error || notice) && (
+              <div className={`ma-feedback${notice ? ' success' : ''}`} role={notice ? 'status' : 'alert'}>
+                {notice || error}
+                {!notice && verificationAvailable && (
+                  <button type="button" disabled={busy} onClick={resendVerification}>Resend Verification Email</button>
+                )}
+              </div>
+            )}
+
+            <button className="ma-submit" type="submit" disabled={busy}>
+              {busy ? 'Logging in...' : <>Login<img src={continueArrowIcon} alt="" /></>}
+            </button>
+          </form>
+
+          <p className="ma-separator">Don't have an account?</p>
+          <Link className="ma-register" to={role === 'DRIVER' ? '/register/driver' : '/register'}><img src={addAccountIcon} alt="" />{role === 'DRIVER' ? 'Register as Driver' : 'Register Now'}</Link>
+        </section>
       </div>
-    </div>
-  </main>;
+    </main>
+  );
 };
 
 export default LoginPage;

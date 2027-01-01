@@ -23,6 +23,7 @@ import HospitalDashboardPage from '../pages/hospital/HospitalDashboardPage.jsx';
 import BookingPage from '../pages/patient/BookingPage.jsx';
 import BookingHistoryPage from '../pages/patient/BookingHistoryPage.jsx';
 import BookingDetailsPage from '../pages/patient/BookingDetailsPage.jsx';
+import RideConfirmationPage from '../pages/patient/RideConfirmationPage.jsx';
 import AmbulanceDetailsPage from '../pages/public/AmbulanceDetailsPage.jsx';
 import DriverRegistrationPage from '../pages/auth/DriverRegistrationPage.jsx';
 
@@ -50,6 +51,7 @@ const AppRoutes = () => (
       <Route path="book" element={<BookingPage />} />
       <Route path="bookings" element={<BookingHistoryPage />} />
       <Route path="bookings/:bookingId" element={<BookingDetailsPage />} />
+      <Route path="ride/:bookingId" element={<RideConfirmationPage />} />
       <Route path="bookings/:bookingId/tracking" element={<BookingDetailsPage />} />
       <Route path="bookings/:bookingId/completed" element={<BookingDetailsPage />} />
       <Route path="profile" element={<ProfilePage />} />

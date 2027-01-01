@@ -40,6 +40,7 @@ const BookingDetailsPage = () => {
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState({ rating: 5, comment: '' });
   const [feedbackSent, setFeedbackSent] = useState(false);
+  const [simulatedPosition, setSimulatedPosition] = useState(null);
 
   useEffect(() => {
     let mounted = true;
@@ -118,6 +119,7 @@ const BookingDetailsPage = () => {
   const destination = useMemo(() => toLatLngTuple(hospital?.location || hospital), [hospital]);
 
   const routeTarget = booking?.status === 'IN_PROGRESS' ? destination : pickup;
+  const routeOrigin = booking?.status === 'IN_PROGRESS' ? pickup : ambulance;
   const straightLineKm = useMemo(
     () => (ambulance && routeTarget ? calculateStraightLineDistanceKm(ambulance, routeTarget) : null),
     [ambulance, routeTarget]
@@ -125,12 +127,12 @@ const BookingDetailsPage = () => {
 
   // Only query an external road routing API when explicitly configured by environment variable.
   useEffect(() => {
-    if (!environment.routingApiUrl || !ambulance || !routeTarget) {
+    if (!environment.routingApiUrl || !routeOrigin || !routeTarget) {
       setRoadRoute(null);
       return undefined;
     }
     const controller = new AbortController();
-    fetchRoadRoute(ambulance, routeTarget, { signal: controller.signal })
+    fetchRoadRoute(routeOrigin, routeTarget, { signal: controller.signal })
       .then((result) => {
         if (!controller.signal.aborted) setRoadRoute(result.available ? result : null);
       })
@@ -138,7 +140,28 @@ const BookingDetailsPage = () => {
         if (!controller.signal.aborted) setRoadRoute(null);
       });
     return () => controller.abort();
-  }, [ambulance?.[0], ambulance?.[1], routeTarget?.[0], routeTarget?.[1]]);
+  }, [routeOrigin?.[0], routeOrigin?.[1], routeTarget?.[0], routeTarget?.[1]]);
+
+  useEffect(() => {
+    setSimulatedPosition(null);
+    if (!roadRoute?.available || !roadRoute.positions?.length || !['ACCEPTED', 'IN_PROGRESS'].includes(booking?.status)) return undefined;
+    const positions = roadRoute.positions;
+    const duration = Math.max(60000, (roadRoute.durationSeconds || 60) * 1000);
+    const startedAt = Date.now();
+    const tick = () => {
+      const progress = Math.min(1, (Date.now() - startedAt) / duration);
+      const scaled = progress * (positions.length - 1);
+      const index = Math.min(positions.length - 2, Math.floor(scaled));
+      const remainder = scaled - index;
+      const from = positions[index] || positions[0];
+      const to = positions[index + 1] || positions[positions.length - 1];
+      setSimulatedPosition([from[0] + (to[0] - from[0]) * remainder, from[1] + (to[1] - from[1]) * remainder]);
+      return progress >= 1;
+    };
+    tick();
+    const timer = setInterval(() => { if (tick()) clearInterval(timer); }, 1000);
+    return () => clearInterval(timer);
+  }, [booking?.status, roadRoute]);
 
   const cancel = async () => {
     if (!window.confirm('Cancel this booking?')) return;
@@ -289,9 +312,9 @@ const BookingDetailsPage = () => {
               <LiveTrackingMap
                 pickup={pickup}
                 pickupDescription={booking.pickup?.description}
-                ambulance={ambulance}
+                ambulance={simulatedPosition || ambulance}
                 ambulanceTitle="Assigned ambulance"
-                ambulanceSubtitle={`${booking.requestedCategory} unit`}
+                ambulanceSubtitle={simulatedPosition ? 'Academic route simulation' : `${booking.requestedCategory} unit`}
                 destination={destination}
                 destinationName={hospital?.name}
                 destinationAddress={hospital?.address}
@@ -302,6 +325,7 @@ const BookingDetailsPage = () => {
                 isStale={isStale}
                 roadRoute={roadRoute}
               />
+              {simulatedPosition && <p className="mt-2 rounded-lg bg-orange-50 p-2 text-xs text-orange-800">Simulated movement follows the available road route for demonstration. Real Driver GPS remains separate.</p>}
             </div>
 
             <dl className="mt-6 grid gap-4 text-sm sm:grid-cols-2">

@@ -1,11 +1,13 @@
-import { Menu, Phone, X } from 'lucide-react';
+import { CircleUserRound, LogOut, Menu, Phone, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useState } from 'react';
 import brandLogo from '../../images/myambulance-logo.png';
 import './public-ui.css';
 import '../common/common-ui.css';
+import { useAuth } from '../../context/AuthContext.jsx';
 
 export default function PublicHeader({ active = '' }) {
+  const { user, isAuthenticated, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   return <header className="public-header">
@@ -20,8 +22,14 @@ export default function PublicHeader({ active = '' }) {
         <a href="/#how-it-works" onClick={close}>How It Works</a>
         <a href="/#about" onClick={close}>About Us</a>
         <a href="/#contact" onClick={close}>Contact</a>
-        <Link to="/login/user" onClick={close}>Login</Link>
-        <Link className="public-signup" to="/register" onClick={close}>Sign Up</Link>
+        {isAuthenticated ? <>
+          <span className="public-auth-status"><i/>Logged in</span>
+          <Link className="public-profile-link" to={`/${user.role.toLowerCase()}`} onClick={close}><CircleUserRound size={17}/>{user.name || 'My dashboard'}</Link>
+          <button className="public-logout" type="button" onClick={async () => { close(); await logout(); }}>Log out <LogOut size={15}/></button>
+        </> : <>
+          <Link to="/login/user" onClick={close}>Login</Link>
+          <Link className="public-signup" to="/register" onClick={close}>Sign Up</Link>
+        </>}
         <a className="public-call" href="tel:108"><Phone size={16} />Call 108</a>
       </nav>
     </div>
