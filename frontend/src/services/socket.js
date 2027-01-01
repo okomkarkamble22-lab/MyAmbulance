@@ -1,10 +1,11 @@
 import { io } from 'socket.io-client';
 import environment from '../config/environment.js';
 
-// Single shared Socket.IO client reusing the backend's HttpOnly JWT cookie authentication.
+// Single per-tab Socket.IO client authenticated with the tab's sessionStorage JWT
+// so multiple roles (e.g. User and Driver) stay isolated across browser tabs.
 const socket = io(environment.socketUrl, {
   autoConnect: false,
-  withCredentials: true,
+  withCredentials: false,
   transports: ['websocket', 'polling'],
   reconnection: true,
   reconnectionAttempts: Infinity,

@@ -13,9 +13,17 @@ export const AuthProvider = ({ children }) => {
   const refreshUser = async () => {
     try {
       const response = await authApi.getCurrentUser();
-      setUser(response.data.data.user);
-      return response.data.data.user;
+      const nextUser = response.data.data.user;
+      const nextToken = response.data.data.token;
+      if (nextToken) {
+        sessionStorage.setItem(SESSION_TOKEN_KEY, nextToken);
+        setSocketAuthToken(nextToken);
+      }
+      setUser(nextUser);
+      return nextUser;
     } catch {
+      sessionStorage.removeItem(SESSION_TOKEN_KEY);
+      setSocketAuthToken(null);
       setUser(null);
       return null;
     } finally {
@@ -32,8 +40,11 @@ export const AuthProvider = ({ children }) => {
     login: async (payload) => {
       const response = await authApi.login(payload);
       const nextUser = response.data.data.user;
-      sessionStorage.setItem(SESSION_TOKEN_KEY, response.data.data.token);
-      setSocketAuthToken(response.data.data.token);
+      const nextToken = response.data.data.token;
+      if (nextToken) {
+        sessionStorage.setItem(SESSION_TOKEN_KEY, nextToken);
+        setSocketAuthToken(nextToken);
+      }
       setUser(nextUser);
       return nextUser;
     },

@@ -4,7 +4,9 @@ import environment from '../config/environment.js';
 
 const api = axios.create({
   baseURL: environment.apiBaseUrl,
-  withCredentials: true,
+  // Keep authentication strictly per-tab via sessionStorage Bearer tokens so
+  // logging in as a Driver in another tab never overwrites a User tab's session.
+  withCredentials: false,
   // Serialize array query params as repeated keys (facility=A&facility=B) so
   // Express Validator checkExact accepts multi-select filters.
   paramsSerializer: { indexes: null }

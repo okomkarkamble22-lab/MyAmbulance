@@ -1,52 +1,192 @@
 # MyAmbulance
 
-MyAmbulance contains an Express/MongoDB API and a React frontend. Authentication includes patient registration and email verification, role-specific login, cookie-based sessions, password reset, and role-protected frontend routes.
+MyAmbulance is an academic ambulance discovery, booking, dispatch, and tracking platform. It is organized as a React/Vite frontend and an Express/MongoDB backend, with role-based workflows for Users, Drivers, Hospitals, and Administrators.
 
-## Backend stack
+## Project objectives
 
-- Node.js and Express
+- Help a User find nearby ambulances and approved hospitals.
+- Support authenticated ambulance booking and booking lifecycle management.
+- Give Drivers access to assigned bookings, dispatch offers, status updates, and location reporting.
+- Give Hospitals tools for hospital and ambulance operations.
+- Give Administrators oversight of users, Drivers, Hospitals, ambulances, and bookings.
+- Demonstrate secure API design, validation, role-based access control, Socket.IO integration, Leaflet maps, and automated testing.
+
+## Main features
+
+- User registration, email verification, login, logout, password reset, and cookie-based sessions.
+- Role-protected User, Driver, Hospital, and Admin routes.
+- Approved hospital directory and nearby ambulance search.
+- Ambulance categories, facilities, availability, and operational status management.
+- Booking creation, idempotency protection, lifecycle status changes, cancellation, and transaction-aware reservation logic.
+- Driver dispatch offers with accept/reject and redispatch handling.
+- Leaflet maps, location reporting, stale-location handling, HTTP tracking fallback, and Socket.IO real-time events.
+- Backend Jest tests, frontend production builds, and Playwright browser workflows.
+
+## Technology stack
+
+### Frontend
+
+- React 18 and React Router
+- Vite
+- Axios and React Context
+- Leaflet and React Leaflet
+- Socket.IO Client
+- Recharts and Lucide React
+- Tailwind CSS v4 dependencies
+
+### Backend
+
+- Node.js with Express
 - MongoDB with Mongoose
 - Socket.IO
-- Jest, Nodemon, dotenv, cors, express-rate-limit, express-validator, bcryptjs, and jsonwebtoken
+- JWT, HttpOnly cookies, and bcryptjs
+- express-validator, CORS, and express-rate-limit
+- Jest and Nodemon
 
-## Backend structure
+## Role modules
 
-The backend is in `backend/`. Its `src/config` directory holds application configuration; `models`, `controllers`, `services`, and `routes` reserve feature layers; `middleware`, `validators`, `sockets`, `utils`, `jobs`, and `tests` hold cross-cutting modules. `app.js` builds the Express app and `server.js` starts the HTTP server.
+| Role | Responsibilities |
+| --- | --- |
+| User | Register, verify email, sign in, search ambulances, choose a hospital, create and manage bookings, view booking history/details, and follow tracking information. |
+| Driver | Sign in, view assigned work and dispatch offers, accept or reject offers, update trip status, manage availability, and report location. |
+| Hospital | Manage hospital information, ambulances, availability, assigned Drivers, and relevant bookings. |
+| Admin | Review platform overview data, manage users, verify Drivers, approve Hospitals, and oversee ambulances and bookings. |
 
-## Install and run
+## Screenshots
+
+Screenshots are stored in [`screenshots/`](./screenshots/):
+
+- [Home desktop](./screenshots/home-1440.png) · [Home mobile](./screenshots/home-390.png)
+- [Find Ambulance desktop](./screenshots/find-1440.png) · [Find Ambulance mobile](./screenshots/find-390.png)
+- [Filter desktop](./screenshots/filter-1440.png) · [Filter mobile](./screenshots/filter-390.png)
+- [Available ambulance desktop](./screenshots/available-demo-1440.png) · [Available ambulance mobile](./screenshots/available-demo-390.png)
+
+## Repository structure
+
+```text
+MyAmbulance/
+├── .github/workflows/       # CI workflows
+├── backend/                 # Express API, MongoDB models, services, sockets, and tests
+├── frontend/                # React/Vite application and browser tests
+├── screenshots/             # Project screenshots for documentation
+├── docs/
+│   ├── architecture/        # Architecture and implementation notes
+│   └── project-documentation/# Test reports and project verification notes
+├── .gitignore
+├── README.md
+├── package.json
+└── package-lock.json
+```
+
+The backend follows a routes → controllers → services → models structure. Validators and middleware protect request boundaries; sockets, jobs, and utilities provide cross-cutting behavior. The frontend is organized around pages, layouts, components, contexts, hooks, services, and route configuration.
+
+## Installation
+
+Requirements: Node.js 20 or newer, npm, and a MongoDB deployment that supports the transaction behavior used by booking writes. A replica set or sharded deployment is required for transaction-backed booking operations.
+
+Clone the repository, then install each package:
 
 ```bash
 cd backend
 npm install
+
+cd ../frontend
+npm install
+```
+
+Runtime dependencies are defined independently in `backend/package.json` and `frontend/package.json`; their lockfiles should be used for reproducible installs. The root package metadata is preserved for the repository and does not replace either package install.
+
+## Environment setup
+
+Do not commit `.env` files or secrets. Use the checked-in examples:
+
+```bash
+cd backend
 cp .env.example .env
+
+cd ../frontend
+cp .env.example .env
+```
+
+On Windows PowerShell, use `Copy-Item .env.example .env` instead of `cp`.
+
+Backend environment values are documented in [`backend/.env.example`](./backend/.env.example). At minimum, configure:
+
+- `MONGODB_URI`
+- `JWT_SECRET` with at least 32 characters
+- `PORT` and `CLIENT_URL` as needed for the local environment
+
+Email delivery, dispatch timing, and tracking freshness settings are also available in the backend example file.
+
+Frontend environment values are documented in [`frontend/.env.example`](./frontend/.env.example). Configure:
+
+- `VITE_API_BASE_URL`, normally `http://localhost:5000/api`
+- `VITE_SOCKET_URL`, normally `http://localhost:5000`
+- Optional tile, routing, geocoding, and tracking settings when required
+
+## Run the application
+
+Start the backend in one terminal:
+
+```bash
+cd backend
 npm run dev
 ```
 
-Use `npm start` for production-style startup and `npm test` to run the backend unit and HTTP integration suites.
+Use `npm start` for a production-style backend start. The API health endpoint is available at `GET /health`.
 
-## Environment
-
-Copy `backend/.env.example` to `backend/.env`. Startup requires `MONGODB_URI` and a unique `JWT_SECRET` with at least 32 characters. Generate a secret with `node -e "console.log(require('crypto').randomBytes(48).toString('base64'))"`; do not commit `.env` or credentials.
-
-In production, configure `EMAIL_SERVICE_URL`, `EMAIL_FROM`, and `EMAIL_VERIFICATION_URL` with the HTTP email provider and the frontend verification route. `EMAIL_SERVICE_TOKEN` is available for providers that require bearer authentication. Without an email provider in development, registration still creates an unverified account, and the UI offers a resend action, but no verification or reset email can be delivered.
-
-Public registration always creates an unverified `PATIENT` User. `DRIVER`, `HOSPITAL`, and `ADMIN` accounts must be provisioned outside public registration; the corresponding business provisioning endpoints are not implemented yet.
-
-## Booking API
-
-Booking creation and lifecycle writes use MongoDB transactions to reserve Ambulances and update Booking state consistently. Configure `MONGODB_URI` to connect to a replica set or sharded cluster. Standalone MongoDB deployments do not support these operations and the API responds with `503`; it does not fall back to non-transactional writes. The existing unique active-booking and idempotency indexes provide additional conflict protection. Jest tests mock transaction sessions, so they do not verify behavior against a live replica set.
-
-The API exposes `POST /api/bookings`, scoped `GET /api/bookings` and `GET /api/bookings/:bookingId`, plus accept, status, and cancellation lifecycle routes. Booking is not connected to the public homepage flow.
-
-## Frontend
-
-The React frontend is located in `frontend/` and uses Vite, Tailwind CSS v4, React Router, Axios, Leaflet, Socket.IO Client, React Context, Recharts, and Lucide React.
+Start the frontend in another terminal:
 
 ```bash
 cd frontend
-npm install
-cp .env.example .env
 npm run dev
 ```
 
-Set `VITE_API_BASE_URL` and `VITE_SOCKET_URL` in `frontend/.env` for the backend environment. Use `npm run build` to create a production frontend bundle.
+The Vite development server prints the local URL. Keep the hostname consistent with `CLIENT_URL` when testing cookie-authenticated requests.
+
+## Verification commands
+
+```bash
+cd backend
+npm test
+
+cd ../frontend
+npm run build
+npm run e2e
+```
+
+The Playwright workflows may require a running backend and suitable test data. Do not use production credentials or a production database for automated tests.
+
+## Backend and API overview
+
+The Express application is mounted under `/api` and includes:
+
+- `/api/auth` — registration, role registration, login, logout, current-user, verification, and password reset.
+- `/api/users` — authenticated User profile operations.
+- `/api/hospitals` — public directory, hospital management, and Admin approval.
+- `/api/ambulances` — listing, nearby search, details, status, availability, and management.
+- `/api/bookings` — create, list, detail, accept/reject, status updates, cancellation, and simulation support.
+- `/api/drivers` — Driver profile and assignable Driver operations.
+- `/api/admin` — Admin overview, user/Driver management, and verification actions.
+- `/api/tracking` — authorized booking location reads and Driver location writes.
+- `/api/notifications` and `/api/feedback` — notification and feedback endpoints.
+
+The API uses response envelopes containing `success`, `message`, and `data`. Authentication uses role-aware middleware, request validation, origin protection for state-changing browser requests, and HttpOnly cookie sessions.
+
+## Main application workflow
+
+1. A User registers and verifies their email, then signs in.
+2. The User enters a pickup location, destination hospital, ambulance category, and optional facilities.
+3. The frontend queries the hospital directory and nearby ambulance search API.
+4. An authenticated User can create a booking. Booking services validate eligibility and reserve resources using transaction-aware logic and idempotency protection.
+5. Dispatch selects an eligible Driver and sends an offer through the supported dispatch flow.
+6. The Driver accepts or rejects the offer, updates trip status, and reports location while the trip is active.
+7. The User, Hospital, and Admin views receive booking/tracking updates through authorized REST and Socket.IO flows, with HTTP polling available where applicable.
+
+## Project documentation
+
+Historical implementation notes and verification reports are organized under [`docs/`](./docs). They document decisions and test evidence without being required at runtime.
+
+## Academic submission note
+
+This repository intentionally keeps the backend and frontend as separate packages so each layer can be installed, tested, and demonstrated independently. CI in [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) runs backend tests and the frontend production build on pushes and pull requests to `main`.

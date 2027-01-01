@@ -76,7 +76,14 @@ const LoginPage = ({ expectedRole = 'USER' }) => {
       navigate(destination, { replace: true, state: returnHome || user.role === 'PATIENT' ? { booking: location.state?.booking, loginNotice: 'You are signed in. Continue booking from the home page.' } : location.state?.booking });
     } catch (requestError) {
       const message = requestError.response?.data?.message || '';
-      setError(message || (requestError.request ? 'Could not reach MyAmbulance. Check your connection and try again.' : 'Sign in failed. Please try again.'));
+      setError(
+        message ||
+        (!requestError.response
+          ? 'Could not reach MyAmbulance. Check your connection and try again.'
+          : requestError.response.status === 429
+            ? 'Too many requests. Please wait a moment and try again.'
+            : 'Sign in failed. Please try again.')
+      );
       setVerificationAvailable(message.toLowerCase().includes('verify your email') && isEmail);
     } finally { setBusy(false); }
   };

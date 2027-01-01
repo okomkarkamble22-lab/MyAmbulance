@@ -32,6 +32,7 @@ const AppRoutes = () => (
     <Route element={<PublicLayout />}>
       <Route path="/" element={<Homepage key="home" />} />
       <Route path="/find-ambulance" element={<Homepage key="find" findAmbulance />} />
+      <Route path="/ambulance-details" element={<AmbulanceDetailsPage />} />
       <Route path="/ambulance/:ambulanceId" element={<AmbulanceDetailsPage />} />
     </Route>
     <Route element={<AuthLayout />}>

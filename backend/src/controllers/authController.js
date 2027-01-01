@@ -1,6 +1,7 @@
 import authService from '../services/authService.js';
 import ApiResponse from '../utils/ApiResponse.js';
 import environment from '../config/environment.js';
+import { getToken } from '../middleware/authMiddleware.js';
 
 const cookieOptions = () => [
   `${environment.cookieName}=`,
@@ -52,7 +53,10 @@ export const logout = async (request, response) => {
   return response.json(new ApiResponse(null, 'Logout successful'));
 };
 
-export const me = async (request, response) => response.json(new ApiResponse({ user: request.user }));
+export const me = async (request, response) => {
+  const token = getToken(request);
+  return response.json(new ApiResponse({ user: request.user, ...(token ? { token } : {}) }));
+};
 
 export const forgotPassword = async (request, response) => {
   try {
