@@ -24,11 +24,17 @@ const RegisterPage = () => {
     setBusy(true);
     try {
       const { confirmPassword, role, ...payload } = form;
+      const userPayload = {
+        name: payload.name,
+        email: payload.email,
+        phone: payload.phone,
+        password: payload.password
+      };
       const result = role === 'DRIVER'
         ? (await authApi.registerDriver(payload)).data.data
         : role === 'HOSPITAL'
           ? (await authApi.registerHospital(payload)).data.data
-          : await register(payload);
+          : await register(userPayload);
       setPendingApproval(Boolean(result?.pendingApproval));
       setSubmittedEmail(form.email.trim());
     } catch (requestError) {
