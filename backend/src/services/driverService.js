@@ -1,8 +1,11 @@
 import Driver from '../models/Driver.js';
-import User from '../models/User.js';
 import Ambulance from '../models/Ambulance.js';
-import ApiError from '../utils/ApiError.js';
 import Booking from '../models/Booking.js';
+import Hospital from '../models/Hospital.js';
+import { emitOfferForBooking, enrichBookingResponse, scheduleOfferTimeout, toBookingProjection } from './dispatchService.js';
+import { ACTIVE_BOOKING_STATUSES, AMBULANCE_AVAILABILITY_STATUS, AMBULANCE_OPERATIONAL_STATUS, HOSPITAL_APPROVAL_STATUS } from '../utils/constants.js';
+import User from '../models/User.js';
+import ApiError from '../utils/ApiError.js';
 import Feedback from '../models/Feedback.js';
 
 const toDriverResponse = (driver, performance = null) => ({
@@ -112,7 +115,52 @@ export const updateDriverVerification = async (driverId, updates) => {
   await driver.save();
   const approved = driver.registrationStatus === 'APPROVED' && driver.licenceVerificationStatus === 'VERIFIED' && driver.employmentStatus === 'ACTIVE';
   await User.updateOne({ _id: driver.user, role: 'DRIVER' }, { $set: { isActive: approved, isVerified: true } });
+
+  if (approved) {
+    await makeAssignedAmbulanceAvailable(driver);
+    await resendPendingOffers(driver._id);
+  } else if (driver.assignedAmbulance) {
+    await Ambulance.updateOne(
+      { _id: driver.assignedAmbulance, assignedDriver: driver._id },
+      { $set: { availabilityStatus: AMBULANCE_AVAILABILITY_STATUS.UNAVAILABLE } }
+    );
+  }
+
   return getDriverProfile(await User.findById(driver.user));
+};
+
+const makeAssignedAmbulanceAvailable = async (driver) => {
+  if (!driver.assignedAmbulance) return;
+  const ambulance = await Ambulance.findOne({ _id: driver.assignedAmbulance, assignedDriver: driver._id }).select('hospital isActive operationalStatus availabilityStatus');
+  if (!ambulance || !ambulance.isActive || ambulance.operationalStatus !== AMBULANCE_OPERATIONAL_STATUS.READY) return;
+
+  const hospital = await Hospital.findOne({
+    _id: ambulance.hospital,
+    isActive: true,
+    approvalStatus: HOSPITAL_APPROVAL_STATUS.APPROVED
+  }).select('_id');
+  if (!hospital || await Booking.exists({ ambulance: ambulance._id, status: { $in: ACTIVE_BOOKING_STATUSES } })) return;
+
+  await Ambulance.updateOne(
+    { _id: ambulance._id, assignedDriver: driver._id },
+    { $set: { availabilityStatus: AMBULANCE_AVAILABILITY_STATUS.AVAILABLE } }
+  );
+};
+
+const resendPendingOffers = async (driverId) => {
+  const pendingBookings = await Booking.find({
+    driver: driverId,
+    status: 'PENDING',
+    'dispatch.state': 'OFFERING'
+  }).limit(25);
+
+  for (const booking of pendingBookings) {
+    const enriched = await enrichBookingResponse(toBookingProjection(booking));
+    await emitOfferForBooking(enriched);
+    if (booking.dispatch?.expiresAt && new Date(booking.dispatch.expiresAt).getTime() > Date.now()) {
+      scheduleOfferTimeout(booking._id, booking.dispatch.attempt || 1, booking.dispatch.expiresAt);
+    }
+  }
 };
 
 export default { getDriverProfile, updateDriverProfile, listDrivers, listAssignableDrivers, updateDriverVerification };
